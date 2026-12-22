@@ -1,6 +1,6 @@
 -- RevelaZunidores: mostra onde estao os colecionaveis do mapa atual.
 --
--- Teclas no jogo:
+-- Teclas no jogo (padrao; mude em TECLAS no config.lua):
 --   F5 = troca a categoria
 --   F6 = lista as classes de atores do mapa em classes.txt
 --   F7 = lista os itens da categoria em encontrados.txt e no console
@@ -9,7 +9,7 @@
 --
 -- Janela de menu (menu\menu_revela.pyw):
 --   o mod grava estado.json a cada INTERVALO_MS e le comandos.txt
---   (comandos: recarregar | atualizar | categoria <n> | teleportar <n> <nome do ator>)
+--   (comandos: recarregar | atualizar | categoria <n> | teleportar <n> <nome do ator> | voltar | origem)
 
 local UEHelpers = require("UEHelpers")
 
@@ -17,16 +17,30 @@ local PASTA_MOD = (debug.getinfo(1, "S").source:gsub("^@", ""):gsub("[/\\]Script
 package.path = PASTA_MOD .. "/Scripts/?.lua;" .. package.path
 package.loaded["config"] = nil
 local cfg = require("config")
+package.loaded["coletados"] = nil
+local coletados = require("coletados")
 local MENU = cfg.MENU or { ATIVO = false }
 
 local ARQ_ESTADO = PASTA_MOD .. "/estado.json"
 local ARQ_COMANDOS = PASTA_MOD .. "/comandos.txt"
 
--- idioma: "en" (padrao) ou "pt-BR"; pode mudar ao vivo com o comando "idioma"
-local idioma = (cfg.IDIOMA == "pt-BR") and "pt-BR" or "en"
-local function L(en, pt) return idioma == "pt-BR" and pt or en end
-local function nomeCat(c) return idioma == "pt-BR" and c.nome or (c.nome_en or c.nome) end
-local function refCat(c) return idioma == "pt-BR" and c.referencia or (c.referencia_en or c.referencia) end
+-- idioma: "en" (padrao), "pt-BR" ou "zh-CN"; pode mudar ao vivo com o comando "idioma"
+package.loaded["textos_zh"] = nil
+local ZH = require("textos_zh")
+local IDIOMAS = { ["en"] = true, ["pt-BR"] = true, ["zh-CN"] = true }
+local idioma = IDIOMAS[cfg.IDIOMA] and cfg.IDIOMA or "en"
+local function L(en, pt)
+    if idioma == "pt-BR" then return pt end
+    return idioma == "zh-CN" and ZH[en] or en
+end
+local function nomeCat(c)
+    if idioma == "pt-BR" then return c.nome end
+    return idioma == "zh-CN" and c.nome_zh or c.nome_en or c.nome
+end
+local function refCat(c)
+    if idioma == "pt-BR" then return c.referencia end
+    return idioma == "zh-CN" and c.referencia_zh or c.referencia_en or c.referencia
+end
 
 local function log(msg)
     print("[RevelaZunidores] " .. msg .. "\n")
@@ -64,13 +78,18 @@ local function nomeClasse(ator)
 end
 
 local function casaCategoria(c, classe)
-    return contem(classe, c.palavras) and not contem(classe, cfg.IGNORAR)
+    return not c.reservada and contem(classe, c.palavras) and not contem(classe, cfg.IGNORAR)
 end
 
 local function casaCaminho(c, ator)
     if not c.caminho then return true end
     local ok, nome = pcall(function() return ator:GetFullName() end)
     return ok and contem(nome, { c.caminho })
+end
+
+-- item que o jogador ja obteve (inclusive na campanha anterior, no Novo Jogo+)
+local function jaObtido(c, ator, classe)
+    return cfg.OCULTAR_COLETADOS ~= false and coletados.jaObtido(c.registro, ator, classe)
 end
 
 local function jogador()
@@ -106,14 +125,14 @@ end
 
 ---------------------------------------------------------------------------
 -- cache de itens por categoria (usado pela janela de menu)
---   cache[i] = { classes = { [nomeClasse] = true }, itens = { {ator, nome, classe, x, y, z} } }
+--   cache[i] = { classes = { [nomeClasse] = true }, itens = { {ator, nome, classe, x, y, z} }, coletados = { igual } }
 ---------------------------------------------------------------------------
 local cache = {}
 local contornoAplicado = {} -- nome do ator -> valor de stencil aplicado
 local function zerarCache()
     cache = {}
     contornoAplicado = {}
-    for i = 1, #cfg.CATEGORIAS do cache[i] = { classes = {}, itens = {} } end
+    for i = 1, #cfg.CATEGORIAS do cache[i] = { classes = {}, itens = {}, coletados = {} } end
 end
 zerarCache()
 
@@ -134,9 +153,10 @@ local function descobrirClasses()
 end
 
 -- Varredura leve: so as classes ja conhecidas
-local function atualizarItens()
+local function atualizarItens(pc, pawn)
+    if cfg.OCULTAR_COLETADOS ~= false then coletados.atualizar(pc, pawn) end
     for i, c in ipairs(cfg.CATEGORIAS) do
-        local lista, vistos = {}, {}
+        local lista, obtidos, vistos = {}, {}, {}
         for classe in pairs(cache[i].classes) do
             for _, a in ipairs(FindAllOf(classe) or {}) do
                 if a:IsValid() and casaCaminho(c, a) then
@@ -144,12 +164,15 @@ local function atualizarItens()
                     local okP, p = pcall(function() return a:K2_GetActorLocation() end)
                     if okN and okP and p and not vistos[nome] then
                         vistos[nome] = true
-                        table.insert(lista, { ator = a, nome = nome, classe = nomeClasse(a), x = p.X, y = p.Y, z = p.Z })
+                        local cls = nomeClasse(a)
+                        -- os ja obtidos vao separados: o painel do ReShade pode mostrar em outra cor
+                        table.insert(jaObtido(c, a, cls) and obtidos or lista,
+                            { ator = a, nome = nome, classe = cls, x = p.X, y = p.Y, z = p.Z })
                     end
                 end
             end
         end
-        cache[i].itens = lista
+        cache[i].itens, cache[i].coletados = lista, obtidos
     end
 end
 
@@ -166,10 +189,11 @@ local function buscarZunidores()
     local yaw = pc:GetControlRotation().Yaw
     local c = categoria()
     local achados = {}
+    if cfg.OCULTAR_COLETADOS ~= false then coletados.atualizar(pc, pawn) end
     for _, a in ipairs(FindAllOf("Actor") or {}) do
         if a:IsValid() then
             local classe = nomeClasse(a)
-            if casaCategoria(c, classe) and casaCaminho(c, a) then
+            if casaCategoria(c, classe) and casaCaminho(c, a) and not jaObtido(c, a, classe) then
                 local p = a:K2_GetActorLocation()
                 local dx, dy, dz = p.X - origem.X, p.Y - origem.Y, p.Z - origem.Z
                 table.insert(achados, {
@@ -232,7 +256,7 @@ end
 
 -- F5: troca a categoria
 local function definirCategoria(n)
-    if n < 1 or n > #cfg.CATEGORIAS then return end
+    if n < 1 or n > #cfg.CATEGORIAS or cfg.CATEGORIAS[n].reservada then return end
     categoriaAtual = n
     indice = 0
     local c = categoria()
@@ -241,12 +265,57 @@ local function definirCategoria(n)
 end
 
 local function trocarCategoria()
-    definirCategoria(categoriaAtual % #cfg.CATEGORIAS + 1)
+    local n = categoriaAtual
+    repeat n = n % #cfg.CATEGORIAS + 1 until not cfg.CATEGORIAS[n].reservada or n == categoriaAtual
+    definirCategoria(n)
+end
+
+-- Teleporte. Lugares longe podem nao estar carregados: o personagem cairia no vazio.
+--   tp.antes  = posicao de antes do ultimo teleporte (comando "voltar")
+--   tp.origem = ultimo chao firme antes de uma sequencia de teleportes (comando "origem")
+--   tp.segura = destino em que o personagem e mantido ate o chao carregar
+local tp = { antes = nil, origem = nil, segura = nil, quando = nil }
+local ESPERA_CHAO_S = 20    -- parado em chao firme este tempo depois de um salto, o lugar vira a nova origem
+local SEGURAR_TICKS = 24    -- no maximo ~12 s segurando (um tick = INTERVALO_MS)
+
+-- true = pisando no chao, false = caindo/voando, nil = nao deu para saber
+local function noChao(pawn)
+    local ok, modo = pcall(function() return pawn.CharacterMovement.MovementMode end)
+    if not ok or type(modo) ~= "number" then return nil end
+    return modo == 1 or modo == 2 -- Walking, NavWalking
+end
+
+local function mover(pawn, p)
+    pcall(function() pawn.CharacterMovement:StopMovementImmediately() end) -- sem velocidade de queda acumulada
+    pawn:K2_SetActorLocation({ X = p.X, Y = p.Y, Z = p.Z }, false, {}, true)
+    tp.segura = noChao(pawn) ~= nil and { X = p.X, Y = p.Y, Z = p.Z, ticks = SEGURAR_TICKS, firme = 0 } or nil
+    tp.quando = os.time()
 end
 
 local function teleportarPara(pawn, x, y, z, rotulo)
-    pawn:K2_SetActorLocation({ X = x, Y = y, Z = z + cfg.ALTURA_TELEPORTE }, false, {}, true)
+    local ok, p = pcall(function() return pawn:K2_GetActorLocation() end)
+    if ok and p then
+        tp.antes = { X = p.X, Y = p.Y, Z = p.Z }
+        local assentado = tp.quando == nil or os.time() - tp.quando >= ESPERA_CHAO_S
+        if not tp.origem or (assentado and noChao(pawn) == true) then tp.origem = tp.antes end
+    end
+    mover(pawn, { X = x, Y = y, Z = z + cfg.ALTURA_TELEPORTE })
     log(L("Teleported to ", "Teleportado para ") .. rotulo)
+end
+
+-- a cada tick: se o personagem despencou do destino, devolve; solta quando ele firma no chao
+local function segurarNoDestino(pawn)
+    local s = tp.segura
+    if not s then return end
+    s.ticks = s.ticks - 1
+    local chao = noChao(pawn)
+    s.firme = chao == true and s.firme + 1 or 0
+    if s.ticks <= 0 or s.firme >= 2 or chao == nil then tp.segura = nil; return end
+    local p = pawn:K2_GetActorLocation()
+    if chao == false and p.Z < s.Z - 250 then
+        pcall(function() pawn.CharacterMovement:StopMovementImmediately() end)
+        pawn:K2_SetActorLocation({ X = s.X, Y = s.Y, Z = s.Z }, false, {}, true)
+    end
 end
 
 -- F8: teleporta para o proximo
@@ -301,7 +370,7 @@ end
 local function listaCategoriasReveladas()
     local t = {}
     for i = 1, #cfg.CATEGORIAS do
-        if ind.categorias[i] then table.insert(t, tostring(i)) end
+        if ind.categorias[i] and not cfg.CATEGORIAS[i].reservada then table.insert(t, tostring(i)) end
     end
     return t
 end
@@ -396,11 +465,15 @@ local function gravarCamera()
     local r = cm:GetCameraRotation()
     local fov = cm:GetFOVAngle()
     seqCamera = seqCamera + 1
+    -- endereco do gerenciador de camera: com ele o add-on do ReShade le a camera direto da
+    -- memoria a cada quadro, e os marcadores nao atrasam quando a visao gira
+    local okE, ender = pcall(function() return cm:GetAddress() end)
+    if not okE or math.type(ender) ~= "integer" then ender = 0 end
     local tmp = ARQ_CAMERA .. ".tmp"
     local f = io.open(tmp, "w")
     if not f then return end
-    f:write(string.format('{"seq":%d,"t":%d,"x":%.1f,"y":%.1f,"z":%.1f,"pitch":%.3f,"yaw":%.3f,"roll":%.3f,"fov":%.3f}',
-        seqCamera, os.time(), l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, fov))
+    f:write(string.format('{"seq":%d,"t":%d,"x":%.1f,"y":%.1f,"z":%.1f,"pitch":%.3f,"yaw":%.3f,"roll":%.3f,"fov":%.3f,"cm":%d}',
+        seqCamera, os.time(), l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, fov, ender))
     f:close()
     os.remove(ARQ_CAMERA)
     os.rename(tmp, ARQ_CAMERA)
@@ -448,11 +521,48 @@ local function inspecionarMaisProximo()
 end
 
 ---------------------------------------------------------------------------
+-- so os controles ASCII: %c depende do idioma do Windows e estragaria os bytes do chines (UTF-8)
 local function js(s)
-    return '"' .. (tostring(s):gsub('[%c"\\]', function(ch) return string.format("\\u%04x", ch:byte()) end)) .. '"'
+    return '"' .. (tostring(s):gsub('[\0-\31\127"\\]', function(ch) return string.format("\\u%04x", ch:byte()) end)) .. '"'
 end
 local function jn(v) return string.format("%.1f", v) end
 local function lerOculto(ator) return ator.bHidden end
+
+-- itens ainda vivos de uma lista e o JSON dos mais proximos
+local function itensJson(lista, origem, yaw, limite)
+    local vivos = {}
+    for _, it in ipairs(lista) do
+        if it.ator:IsValid() then
+            table.insert(vivos, it)
+            it.d = -1
+            if origem then
+                local dx, dy, dz = it.x - origem.X, it.y - origem.Y, it.z - origem.Z
+                it.d = math.sqrt(dx * dx + dy * dy + dz * dz) / 100
+            end
+        end
+    end
+    -- so os N mais proximos vao para o arquivo (Limbo tem milhares de macas)
+    local ordem = vivos
+    if #vivos > limite and origem then
+        ordem = {}
+        for k, it in ipairs(vivos) do ordem[k] = it end
+        table.sort(ordem, function(a, b) return a.d < b.d end)
+    end
+    local itens = {}
+    for k = 1, math.min(#ordem, limite) do
+        local it = ordem[k]
+        local okH, oculto = pcall(lerOculto, it.ator)
+        local ang, dz = 0, 0
+        if origem then
+            ang = anguloRelativo(yaw, origem, { X = it.x, Y = it.y })
+            dz = (it.z - origem.Z) / 100
+        end
+        itens[k] = string.format('{"n":%s,"c":%s,"d":%s,"ang":%s,"dz":%s,"x":%s,"y":%s,"z":%s,"h":%s}',
+            js(it.nome), js(it.classe), jn(it.d), jn(ang), jn(dz), jn(it.x), jn(it.y), jn(it.z),
+            (okH and oculto) and "true" or "false")
+    end
+    return vivos, table.concat(itens, ",")
+end
 
 local function gravarEstado(pc, pawn)
     local partes = {}
@@ -463,47 +573,21 @@ local function gravarEstado(pc, pawn)
     end
     local limite = MENU.MAX_ITENS_POR_CATEGORIA or 300
     for i, c in ipairs(cfg.CATEGORIAS) do
-        local vivos = {}
-        for _, it in ipairs(cache[i].itens) do
-            if it.ator:IsValid() then
-                table.insert(vivos, it)
-                it.d = -1
-                if origem then
-                    local dx, dy, dz = it.x - origem.X, it.y - origem.Y, it.z - origem.Z
-                    it.d = math.sqrt(dx * dx + dy * dy + dz * dz) / 100
-                end
-            end
-        end
+        if c.reservada then goto proxima end
+        local vivos, itens = itensJson(cache[i].itens, origem, yaw, limite)
         cache[i].itens = vivos -- itens destruidos (coletados) saem da lista
-        -- so os N mais proximos vao para o arquivo (Limbo tem milhares de macas)
-        local ordem = vivos
-        if #vivos > limite and origem then
-            ordem = {}
-            for k, it in ipairs(vivos) do ordem[k] = it end
-            table.sort(ordem, function(a, b) return a.d < b.d end)
-        end
-        local itens = {}
-        for k = 1, math.min(#ordem, limite) do
-            local it = ordem[k]
-            local okH, oculto = pcall(lerOculto, it.ator)
-            local ang, dz = 0, 0
-            if origem then
-                ang = anguloRelativo(yaw, origem, { X = it.x, Y = it.y })
-                dz = (it.z - origem.Z) / 100
-            end
-            itens[k] = string.format('{"n":%s,"c":%s,"d":%s,"ang":%s,"dz":%s,"x":%s,"y":%s,"z":%s,"h":%s}',
-                js(it.nome), js(it.classe), jn(it.d), jn(ang), jn(dz), jn(it.x), jn(it.y), jn(it.z),
-                (okH and oculto) and "true" or "false")
-        end
-        table.insert(partes, string.format('{"i":%d,"nome":%s,"nome_en":%s,"nome_pt":%s,"conteudo":%s,"referencia":%s,"total":%d,"dist":%s,"dist_cfg":%s,"itens":[%s]}',
-            i, js(nomeCat(c)), js(c.nome_en or c.nome), js(c.nome), js(c.conteudo), js(refCat(c)), #vivos, jn(distanciaDe(i)),
-            c.distancia ~= nil and jn(c.distancia) or "null", table.concat(itens, ",")))
+        local obtidos, itensObtidos = itensJson(cache[i].coletados, origem, yaw, limite)
+        cache[i].coletados = obtidos
+        table.insert(partes, string.format('{"i":%d,"nome":%s,"nome_en":%s,"nome_pt":%s,"nome_zh":%s,"conteudo":%s,"referencia":%s,"total":%d,"dist":%s,"dist_cfg":%s,"itens":[%s],"coletados":[%s]}',
+            i, js(nomeCat(c)), js(c.nome_en or c.nome), js(c.nome), js(c.nome_zh or c.nome_en or c.nome), js(c.conteudo), js(refCat(c)), #vivos, jn(distanciaDe(i)),
+            c.distancia ~= nil and jn(c.distancia) or "null", itens, itensObtidos))
+        ::proxima::
     end
     local indicadores = string.format('{"contorno":%s,"contorno_valor":%d,"vibracao":%s,"vibracao_dist":%s,"categorias":[%s],"dist_padrao":%s}',
         ind.contorno and "true" or "false", ind.contornoValor, ind.vibracao and "true" or "false", jn(ind.vibracaoDist),
         table.concat(listaCategoriasReveladas(), ","), jn(ind.distanciaPadrao))
-    local texto = string.format('{"versao":3,"idioma":"' .. idioma .. '","t":%d,"jogador":%s,"categoria_atual":%d,"indicadores":%s,"categorias":[%s]}',
-        os.time(), pawn and "true" or "false", categoriaAtual, indicadores, table.concat(partes, ","))
+    local texto = string.format('{"versao":3,"idioma":"' .. idioma .. '","t":%d,"jogador":%s,"categoria_atual":%d,"voltar":%s,"origem":%s,"indicadores":%s,"categorias":[%s]}',
+        os.time(), pawn and "true" or "false", categoriaAtual, tostring(tp.antes ~= nil), tostring(tp.origem ~= nil), indicadores, table.concat(partes, ","))
     local tmp = ARQ_ESTADO .. ".tmp"
     local f = io.open(tmp, "w")
     if not f then return end
@@ -570,15 +654,29 @@ local function executarComando(cmd, pc, pawn)
         local n, ator = resto:match("^(%d+)%s+(.+)$")
         n = tonumber(n)
         if not pawn or not n or not cache[n] then return end
-        for _, it in ipairs(cache[n].itens) do
-            if it.nome == ator then
-                teleportarPara(pawn, it.x, it.y, it.z, it.nome .. " (" .. it.classe .. ")")
-                return
+        for _, lista in ipairs({ cache[n].itens, cache[n].coletados }) do
+            for _, it in ipairs(lista) do
+                if it.nome == ator then
+                    teleportarPara(pawn, it.x, it.y, it.z, it.nome .. " (" .. it.classe .. ")")
+                    return
+                end
             end
         end
         log("Item '" .. tostring(ator) .. L("' is no longer on the map.", "' nao esta mais no mapa."))
+    elseif nome == "voltar" then
+        if pawn and tp.antes then
+            mover(pawn, tp.antes)
+            tp.antes = nil
+            log(L("Back to the position before the teleport.", "De volta a posicao de antes do teleporte."))
+        end
+    elseif nome == "origem" then
+        if pawn and tp.origem then
+            mover(pawn, tp.origem)
+            tp.antes, tp.origem = nil, nil
+            log(L("Back to the original position.", "De volta a posicao original."))
+        end
     elseif nome == "idioma" then
-        idioma = (resto == "pt-BR") and "pt-BR" or "en"
+        idioma = IDIOMAS[resto] and resto or "en"
         log(L("Language: English", "Idioma: Portugues (Brasil)"))
     elseif nome == "inspecionar" then
         inspecionarMaisProximo()
@@ -586,7 +684,7 @@ local function executarComando(cmd, pc, pawn)
         -- "indicador distancia <categoria> <metros|padrao>"  (0 = sem limite)
         local ci, cv = resto:match("^distancia%s+(%d+)%s+(%S+)$")
         ci = tonumber(ci)
-        if ci and cfg.CATEGORIAS[ci] then
+        if ci and cfg.CATEGORIAS[ci] and not cfg.CATEGORIAS[ci].reservada then
             ind.distancias[ci] = (cv ~= "padrao") and math.max(0, tonumber(cv) or 0) or nil
             log(string.format(L("Display distance for '%s': %s", "Distancia de exibicao de '%s': %s"), nomeCat(cfg.CATEGORIAS[ci]),
                 distanciaDe(ci) > 0 and string.format("%.0f m", distanciaDe(ci)) or L("no limit", "sem limite")))
@@ -627,18 +725,22 @@ local function tickMenu()
         local ok, err = pcall(executarComando, cmd, pc, pawn)
         if not ok then log(L("Error in command '", "Erro no comando '") .. cmd .. "': " .. tostring(err)) end
     end
+    if pawn then pcall(segurarNoDestino, pawn) end
     local agora = os.time() * 1000
     if pawn and agora >= proximaDescoberta then
         local n = descobrirClasses()
-        atualizarItens()
+        atualizarItens(pc, pawn)
         local estavaRapida = rapida.ativa
         proximaDescoberta = agora + intervaloAposDescoberta(agora, n)
         proximaAtualizacao = agora + MENU.INTERVALO_ITENS_MS
         if not estavaRapida or not rapida.ativa then
-            log(L("Full scan: ", "Busca completa: ") .. n .. L(" actors checked.", " atores verificados."))
+            local nd, nf, np = coletados.contagem()
+            log(L("Full scan: ", "Busca completa: ") .. n .. L(" actors checked.", " atores verificados.") ..
+                string.format(L(" Already obtained: %d recordings, %d dialogues, %d blueprints.",
+                    " Ja obtidos: %d gravacoes, %d dialogos, %d projetos."), nd, nf, np))
         end
     elseif pawn and agora >= proximaAtualizacao then
-        atualizarItens()
+        atualizarItens(pc, pawn)
         proximaAtualizacao = agora + MENU.INTERVALO_ITENS_MS
     end
     if pawn then
@@ -722,6 +824,8 @@ if MENU.ATIVO then
     pcall(function()
         RegisterLoadMapPostHook(function()
             zerarCache()
+            coletados.limpar()
+            tp.antes, tp.origem, tp.segura, tp.quando = nil, nil, nil, nil -- as posicoes eram de outro mapa
             iniciarDescobertaRapida()
             proximaDescoberta = os.time() * 1000 + (MENU.INTERVALO_DESCOBERTA_RAPIDA_MS or 3000)
         end)
@@ -747,13 +851,25 @@ local function noJogo(fn)
     end
 end
 
-RegisterKeyBind(Key.F5, trocarCategoria)
-RegisterKeyBind(Key.F6, noJogo(listarClasses))
-RegisterKeyBind(Key.F7, noJogo(listar))
-RegisterKeyBind(Key.F8, noJogo(teleportar))
-RegisterKeyBind(Key.F9, noJogo(inspecionarMaisProximo))
+local TECLAS = cfg.TECLAS or {}
+local function tecla(acao, padrao, fn)
+    local nome = TECLAS[acao] or padrao
+    if nome == "" then return "-" end
+    local codigo = Key[nome]
+    if not codigo then
+        log(L("Unknown key in config.lua: ", "Tecla desconhecida no config.lua: ") .. acao .. " = " .. tostring(nome))
+        nome, codigo = padrao, Key[padrao]
+    end
+    RegisterKeyBind(codigo, fn)
+    return nome
+end
+local tCat = tecla("CATEGORIA", "F5", trocarCategoria)
+local tCla = tecla("CLASSES", "F6", noJogo(listarClasses))
+local tLis = tecla("LISTAR", "F7", noJogo(listar))
+local tTel = tecla("TELEPORTAR", "F8", noJogo(teleportar))
+local tIns = tecla("INSPECIONAR", "F9", noJogo(inspecionarMaisProximo))
 
 log(L("Loaded. Category: ", "Carregado. Categoria: ") .. nomeCat(categoria()) ..
-    L(". F5 = next category, F6 = map classes, F7 = list, F8 = teleport, F9 = inspect.",
-      ". F5 = trocar categoria, F6 = classes do mapa, F7 = listar, F8 = teleportar, F9 = inspecionar.") ..
+    string.format(L(". %s = next category, %s = map classes, %s = list, %s = teleport, %s = inspect.",
+      ". %s = trocar categoria, %s = classes do mapa, %s = listar, %s = teleportar, %s = inspecionar."), tCat, tCla, tLis, tTel, tIns) ..
     (MENU.ATIVO and L(" Menu: estado.json active.", " Menu: estado.json ativo.") or ""))

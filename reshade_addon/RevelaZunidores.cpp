@@ -8,13 +8,18 @@
 //   <pasta do jogo>\ue4ss\Mods\RevelaZunidores\camera.json  (a cada 50 ms)
 //   <pasta do jogo>\ue4ss\Mods\RevelaZunidores\estado.json  (a cada 500 ms)
 // Configuracoes: menu do ReShade (tecla Home) > aba Add-ons > RevelaZunidores.
-// Atalho no jogo: Ctrl+Shift+I liga/desliga os indicadores.
+// Atalho no jogo: Ctrl+Shift+I (configuravel na aba) liga/desliga os indicadores.
+// PrintScreen: a captura e pedida a Steam (biblioteca de capturas), em vez de o ReShade
+// gravar o arquivo na pasta do jogo.
 
 #define ImTextureID ImU64
 #define NOMINMAX
 #include <windows.h>
 #include <imgui.h>
 #include <reshade.hpp>
+#include "icones.h"
+#include "som.h"
+#include "textos_zh.h"
 
 #include <algorithm>
 #include <cmath>
@@ -154,22 +159,21 @@ bool ler_json(const std::wstring &caminho, Valor &saida, FILETIME &mtime_visto)
     return true;
 }
 
-double idade_arquivo(const std::wstring &caminho)
+// segundos desde uma data de modificacao
+double idade_data(const FILETIME &data)
 {
-    WIN32_FILE_ATTRIBUTE_DATA at;
-    if (!GetFileAttributesExW(caminho.c_str(), GetFileExInfoStandard, &at)) return 1e9;
     FILETIME agora; GetSystemTimeAsFileTime(&agora);
     ULARGE_INTEGER a, b;
     a.LowPart = agora.dwLowDateTime; a.HighPart = agora.dwHighDateTime;
-    b.LowPart = at.ftLastWriteTime.dwLowDateTime; b.HighPart = at.ftLastWriteTime.dwHighDateTime;
+    b.LowPart = data.dwLowDateTime; b.HighPart = data.dwHighDateTime;
     return a.QuadPart > b.QuadPart ? double(a.QuadPart - b.QuadPart) / 1e7 : 0.0;
 }
 
 // ---------------------------------------------------------------------------
 // estado
 // ---------------------------------------------------------------------------
-struct Item { std::string nome; double x, y, z; bool oculto; };
-struct Categoria { int i; std::string nome; std::string conteudo; int total; double dist; std::vector<Item> itens; std::string nome_en, nome_pt; };
+struct Item { std::string nome; double x, y, z; bool oculto; bool coletado = false; };
+struct Categoria { int i; std::string nome; std::string conteudo; int total; double dist; std::vector<Item> itens; std::string nome_en, nome_pt, nome_zh; std::vector<Item> coletados; };
 
 struct Config
 {
@@ -182,11 +186,25 @@ struct Config
     // (0 = sem limite). Categoria sem ajuste usa a distancia informada pelo mod
     // (config.lua: DISTANCIA_PADRAO_M / "distancia" da categoria, ou o que a janela definiu).
     std::string distancias;
-    int idioma = 0; // 0 = segue o mod (config.lua IDIOMA, padrao ingles), 1 = English, 2 = Portugues (Brasil)
+    int idioma = 0; // 0 = segue o mod (config.lua IDIOMA, padrao ingles), 1 = English, 2 = Portugues (Brasil), 3 = chines simplificado
+    bool som = false;     // nota suave que acelera ao chegar perto do item
+    int som_alcance = 50; // metros
+    int som_volume = 35;  // %
+    bool som_calar = true; // silencia dentro do raio abaixo
+    int som_raio = 5;       // metros
+    bool mostrar_coletados = false; // mostra, em cor apagada, os itens que o jogador ja obteve
+    bool icones = true; // icone proprio de cada coletavel; false = losangos
     float escala = 1.f;
+    // atalho que liga/desliga os indicadores: tecla (codigo virtual) + modificadores; 0 = sem atalho
+    int atalho = 'I';
+    bool atalho_ctrl = true, atalho_shift = true, atalho_alt = false;
+    bool captura_steam = true; // PrintScreen salva na biblioteca da Steam
+    // ajuste fino do sincronismo da camera (ms): positivo segura os icones (se eles se adiantam
+    // ao cenario ao girar), negativo preve o movimento (se eles se atrasam)
+    int sincronia = 0;
 } cfg;
 
-std::wstring pasta_mod, arq_camera, arq_estado, arq_sinal;
+std::wstring pasta_mod, arq_camera, arq_estado, arq_sinal, arq_comandos;
 Valor camera, estado;
 FILETIME mt_camera{}, mt_estado{};
 std::vector<Categoria> categorias;
@@ -195,14 +213,13 @@ std::string idioma_mod = "en";
 
 // idioma da interface: ingles por padrao, portugues se escolhido (ou se o mod estiver em pt-BR)
 bool em_pt() { return cfg.idioma == 2 || (cfg.idioma == 0 && idioma_mod == "pt-BR"); }
-const char *TR(const char *en, const char *pt) { return em_pt() ? pt : en; }
+bool quer_zh() { return cfg.idioma == 3 || (cfg.idioma == 0 && idioma_mod == "zh-CN"); }
+bool fonte_chinesa = false; // a fonte do ReShade tem os caracteres; sem eles sairia "???", entao fica em ingles
+bool em_zh() { return quer_zh() && fonte_chinesa; }
+const char *TR(const char *en, const char *pt) { return em_pt() ? pt : em_zh() ? texto_zh(en) : en; }
 ULONGLONG ultimo_sinal = 0;
 
-const ImU32 CORES[] = {
-    IM_COL32(255, 210, 63, 255), IM_COL32(76, 201, 240, 255), IM_COL32(247, 37, 133, 255), IM_COL32(128, 237, 153, 255),
-    IM_COL32(255, 159, 28, 255), IM_COL32(179, 136, 255, 255), IM_COL32(255, 89, 94, 255), IM_COL32(46, 196, 182, 255),
-    IM_COL32(244, 162, 97, 255), IM_COL32(233, 255, 112, 255), IM_COL32(144, 224, 239, 255), IM_COL32(255, 175, 204, 255) };
-ImU32 cor(int i) { return CORES[(std::max(1, i) - 1) % (sizeof(CORES) / sizeof(CORES[0]))]; }
+ImU32 cor(int i) { return icones::CORES[(std::max(1, i) - 1) % (sizeof(icones::CORES) / sizeof(icones::CORES[0]))]; }
 const ImU32 PRETO = IM_COL32(0, 0, 0, 220);
 
 bool revelada(int i)
@@ -255,12 +272,6 @@ double limite(const Categoria &c)
     return a >= 0 ? double(a) : c.dist;
 }
 
-ImVec4 cor4(int i)
-{
-    const ImU32 c = cor(i);
-    return ImVec4((c & 0xFF) / 255.f, ((c >> 8) & 0xFF) / 255.f, ((c >> 16) & 0xFF) / 255.f, 1.f);
-}
-
 void definir_caminhos(HMODULE modulo)
 {
     wchar_t buf[MAX_PATH * 2];
@@ -271,6 +282,7 @@ void definir_caminhos(HMODULE modulo)
     arq_camera = pasta_mod + L"\\camera.json";
     arq_estado = pasta_mod + L"\\estado.json";
     arq_sinal = pasta_mod + L"\\reshade_ativo.txt";
+    arq_comandos = pasta_mod + L"\\comandos.txt";
 }
 
 void carregar_config()
@@ -290,6 +302,24 @@ void carregar_config()
     char bufd[1024]; size_t tamd = sizeof(bufd) - 1;
     if (reshade::get_config_value(nullptr, "RevelaZunidores", "Distancias", bufd, &tamd)) { bufd[std::min(tamd, sizeof(bufd) - 1)] = 0; cfg.distancias = bufd; }
     get_config_value(nullptr, "RevelaZunidores", "Escala", cfg.escala);
+    get_config_value(nullptr, "RevelaZunidores", "Atalho", cfg.atalho);
+    if (cfg.atalho < 0 || cfg.atalho > 255) cfg.atalho = 'I';
+    get_config_value(nullptr, "RevelaZunidores", "AtalhoCtrl", cfg.atalho_ctrl);
+    get_config_value(nullptr, "RevelaZunidores", "AtalhoShift", cfg.atalho_shift);
+    get_config_value(nullptr, "RevelaZunidores", "AtalhoAlt", cfg.atalho_alt);
+    get_config_value(nullptr, "RevelaZunidores", "CapturaSteam", cfg.captura_steam);
+    get_config_value(nullptr, "RevelaZunidores", "Icones", cfg.icones);
+    get_config_value(nullptr, "RevelaZunidores", "Som", cfg.som);
+    get_config_value(nullptr, "RevelaZunidores", "SomAlcance", cfg.som_alcance);
+    get_config_value(nullptr, "RevelaZunidores", "SomVolume", cfg.som_volume);
+    cfg.som_alcance = std::clamp(cfg.som_alcance, 10, 200);
+    cfg.som_volume = std::clamp(cfg.som_volume, 0, 100);
+    get_config_value(nullptr, "RevelaZunidores", "SomCalarPerto", cfg.som_calar);
+    get_config_value(nullptr, "RevelaZunidores", "SomRaio", cfg.som_raio);
+    cfg.som_raio = std::clamp(cfg.som_raio, 1, 50);
+    get_config_value(nullptr, "RevelaZunidores", "MostrarColetados", cfg.mostrar_coletados);
+    get_config_value(nullptr, "RevelaZunidores", "Sincronia", cfg.sincronia);
+    cfg.sincronia = std::clamp(cfg.sincronia, -40, 60);
 }
 
 void salvar_config()
@@ -306,11 +336,285 @@ void salvar_config()
     set_config_value(nullptr, "RevelaZunidores", "Distancias", cfg.distancias.c_str());
     set_config_value(nullptr, "RevelaZunidores", "Idioma", cfg.idioma);
     set_config_value(nullptr, "RevelaZunidores", "Escala", cfg.escala);
+    set_config_value(nullptr, "RevelaZunidores", "Atalho", cfg.atalho);
+    set_config_value(nullptr, "RevelaZunidores", "AtalhoCtrl", cfg.atalho_ctrl);
+    set_config_value(nullptr, "RevelaZunidores", "AtalhoShift", cfg.atalho_shift);
+    set_config_value(nullptr, "RevelaZunidores", "AtalhoAlt", cfg.atalho_alt);
+    set_config_value(nullptr, "RevelaZunidores", "CapturaSteam", cfg.captura_steam);
+    set_config_value(nullptr, "RevelaZunidores", "Icones", cfg.icones);
+    set_config_value(nullptr, "RevelaZunidores", "Som", cfg.som);
+    set_config_value(nullptr, "RevelaZunidores", "SomAlcance", cfg.som_alcance);
+    set_config_value(nullptr, "RevelaZunidores", "SomVolume", cfg.som_volume);
+    set_config_value(nullptr, "RevelaZunidores", "SomCalarPerto", cfg.som_calar);
+    set_config_value(nullptr, "RevelaZunidores", "SomRaio", cfg.som_raio);
+    set_config_value(nullptr, "RevelaZunidores", "MostrarColetados", cfg.mostrar_coletados);
+    set_config_value(nullptr, "RevelaZunidores", "Sincronia", cfg.sincronia);
 }
+
+// ---------------------------------------------------------------------------
+// atalho configuravel
+// ---------------------------------------------------------------------------
+bool capturando_atalho = false; // esperando a nova tecla na aba do add-on
+int soltar_tecla = 0;           // tecla recem-escolhida: ignora ate ser solta
+
+bool tecla_valida(int vk)
+{
+    if (vk < 8 || vk > 0xFE || vk == VK_ESCAPE || vk == VK_SNAPSHOT) return false;
+    if (vk >= VK_SHIFT && vk <= VK_MENU) return false;      // Shift, Ctrl, Alt
+    if (vk >= VK_LSHIFT && vk <= VK_RMENU) return false;
+    return vk != VK_LWIN && vk != VK_RWIN;
+}
+
+std::string nome_atalho()
+{
+    if (cfg.atalho == 0) return "-";
+    std::string s;
+    if (cfg.atalho_ctrl) s += "Ctrl+";
+    if (cfg.atalho_shift) s += "Shift+";
+    if (cfg.atalho_alt) s += "Alt+";
+    if ((cfg.atalho >= '0' && cfg.atalho <= '9') || (cfg.atalho >= 'A' && cfg.atalho <= 'Z')) return s + char(cfg.atalho);
+    if (cfg.atalho >= VK_F1 && cfg.atalho <= VK_F24) return s + "F" + std::to_string(cfg.atalho - VK_F1 + 1);
+    LONG scan = LONG(MapVirtualKeyW(UINT(cfg.atalho), MAPVK_VK_TO_VSC)) << 16;
+    if ((cfg.atalho >= VK_PRIOR && cfg.atalho <= VK_DOWN) || cfg.atalho == VK_INSERT || cfg.atalho == VK_DELETE) scan |= 1 << 24; // teclas estendidas
+    wchar_t nome[64];
+    char u8[192];
+    if (scan && GetKeyNameTextW(scan, nome, ARRAYSIZE(nome)) > 0 &&
+        WideCharToMultiByte(CP_UTF8, 0, nome, -1, u8, sizeof(u8), nullptr, nullptr) > 0) return s + u8;
+    return s + "VK " + std::to_string(cfg.atalho);
+}
+
+// os modificadores precisam ser exatamente os escolhidos
+bool atalho_bate(bool ctrl, bool shift, bool alt)
+{
+    return ctrl == cfg.atalho_ctrl && shift == cfg.atalho_shift && alt == cfg.atalho_alt;
+}
+
+// ---------------------------------------------------------------------------
+// fonte com caracteres chineses para o painel do ReShade
+// ---------------------------------------------------------------------------
+bool usar_fonte_chinesa = false; // pedido pelo usuario no painel
+
+// "forcar" troca a fonte atual; ao abrir o jogo, so preenche se nenhuma estiver escolhida
+void aplicar_fonte_chinesa(bool forcar)
+{
+    char v[MAX_PATH] = {};
+    size_t n = sizeof(v) - 1;
+    const bool tem = reshade::get_config_value(nullptr, "STYLE", "Font", v, &n) && v[0];
+    wchar_t win[MAX_PATH];
+    if ((tem && !forcar) || !GetWindowsDirectoryW(win, ARRAYSIZE(win))) return;
+    const std::wstring fonte = std::wstring(win) + L"\\Fonts\\msyh.ttc";
+    if (GetFileAttributesW(fonte.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    char u8[MAX_PATH * 3];
+    if (WideCharToMultiByte(CP_UTF8, 0, fonte.c_str(), -1, u8, sizeof(u8), nullptr, nullptr) <= 0) return;
+    reshade::set_config_value(nullptr, "STYLE", "Font", static_cast<const char *>(u8));
+    reshade::set_config_value(nullptr, "RevelaZunidores", "FonteChinesa", usar_fonte_chinesa);
+}
+
+// ---------------------------------------------------------------------------
+// PrintScreen -> biblioteca de capturas da Steam
+// ---------------------------------------------------------------------------
+bool captura_assumida = false; // a tecla de captura do ReShade foi desligada por este add-on
+
+// "44\0" "0\0" "0\0" "0" -> so a tecla, sem modificadores
+bool eh_printscreen_puro(const char *v, size_t n)
+{
+    int campo = 0;
+    for (size_t i = 0; i < n && campo < 4; ++campo)
+    {
+        const std::string parte(v + i, strnlen(v + i, n - i));
+        if (atoi(parte.c_str()) != (campo == 0 ? VK_SNAPSHOT : 0)) return false;
+        i += parte.size() + 1;
+    }
+    return campo > 0;
+}
+
+bool jogo_da_steam()
+{
+    wchar_t exe[MAX_PATH * 2] = L"";
+    GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
+    std::wstring s(exe);
+    std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) { return wchar_t(towlower(c)); });
+    return s.find(L"\\steamapps\\") != std::wstring::npos;
+}
+
+void definir_tecla_captura(bool ligada)
+{
+    if (ligada) reshade::set_config_value(nullptr, "INPUT", "KeyScreenshot", "44\0" "0\0" "0\0" "0", 8);
+    else reshade::set_config_value(nullptr, "INPUT", "KeyScreenshot", "0\0" "0\0" "0\0" "0", 7);
+}
+
+// roda ao carregar o add-on, antes de o ReShade ler as teclas. So mexe na tecla se ela
+// for o PrintScreen padrao: quem escolheu outra tecla de captura no ReShade fica como esta.
+void ajustar_tecla_captura()
+{
+    reshade::get_config_value(nullptr, "RevelaZunidores", "CapturaAssumida", captura_assumida);
+    if (cfg.captura_steam && !captura_assumida && jogo_da_steam())
+    {
+        char v[64] = {};
+        size_t n = sizeof(v) - 1;
+        const bool existe = reshade::get_config_value(nullptr, "INPUT", "KeyScreenshot", v, &n);
+        if (existe && !eh_printscreen_puro(v, std::min(n, sizeof(v) - 1))) return;
+        definir_tecla_captura(false);
+        captura_assumida = true;
+    }
+    else if (!cfg.captura_steam && captura_assumida)
+    {
+        definir_tecla_captura(true);
+        captura_assumida = false;
+    }
+    else return;
+    reshade::set_config_value(nullptr, "RevelaZunidores", "CapturaAssumida", captura_assumida);
+}
+
+// pede a captura a Steam pela API que o proprio jogo ja carregou (igual a tecla F12)
+bool capturar_pela_steam()
+{
+    HMODULE dll = GetModuleHandleW(L"steam_api64.dll");
+    if (!dll) return false;
+    const auto obter = reinterpret_cast<void *(*)()>(GetProcAddress(dll, "SteamAPI_SteamScreenshots_v003"));
+    const auto disparar = reinterpret_cast<void (*)(void *)>(GetProcAddress(dll, "SteamAPI_ISteamScreenshots_TriggerScreenshot"));
+    void *const api = obter && disparar ? obter() : nullptr;
+    if (!api) return false;
+    disparar(api);
+    return true;
+}
+
+void tratar_captura(reshade::api::effect_runtime *runtime)
+{
+    if (!captura_assumida || !cfg.captura_steam || !runtime->is_key_pressed(VK_SNAPSHOT)) return;
+    if (capturar_pela_steam()) return;
+    // sem a API da Steam: devolve a tecla ao ReShade (vale na proxima abertura do jogo)
+    reshade::log::message(reshade::log::level::warning, "RevelaZunidores: Steam screenshot API not available; giving PrintScreen back to ReShade.");
+    cfg.captura_steam = false;
+    salvar_config();
+    ajustar_tecla_captura();
+}
+
+// ---------------------------------------------------------------------------
+// camera ao vivo: o arquivo so muda a cada 50 ms, e por isso os marcadores atrasavam ao
+// girar. O mod envia o endereco do PlayerCameraManager; aqui procuramos nele os 7 floats
+// da camera (posicao, rotacao, FOV) iguais aos do arquivo e passamos a le-los a cada quadro.
+// ---------------------------------------------------------------------------
+// amostras da camera dos ultimos quadros, para o ajuste fino de sincronismo
+struct HistoricoCamera
+{
+    struct Amostra { double t; float f[7]; };
+    std::vector<Amostra> a;
+
+    static double curto(double g) { return fmod(fmod(g + 180.0, 360.0) + 360.0, 360.0) - 180.0; } // menor giro
+    void incluir(double t, const float *f)
+    {
+        if (!a.empty())
+        {
+            const Amostra &u = a.back();
+            const double dx = f[0] - u.f[0], dy = f[1] - u.f[1], dz = f[2] - u.f[2];
+            // corte de camera, teleporte ou pausa: nao mistura com o que veio antes
+            if (t <= u.t || t - u.t > 0.25 || dx * dx + dy * dy + dz * dz > 500.0 * 500.0) a.clear();
+        }
+        Amostra n; n.t = t; std::copy(f, f + 7, n.f);
+        a.push_back(n);
+        while (a.size() > 2 && t - a.front().t > 0.2) a.erase(a.begin());
+    }
+    // camera em "agora - atraso" (s); atraso negativo preve o movimento
+    void em(double atraso, float *f) const
+    {
+        const Amostra &u = a.back();
+        std::copy(u.f, u.f + 7, f);
+        if (atraso == 0 || a.size() < 2) return;
+        const double alvo = u.t - atraso;
+        size_t i = a.size() - 1;
+        if (atraso > 0) { while (i > 1 && a[i - 1].t > alvo) --i; }
+        else while (i > 1 && u.t - a[i - 1].t < 0.015) --i; // velocidade medida em pelo menos 15 ms
+        const Amostra &p = a[i - 1], &q = atraso > 0 ? a[i] : u;
+        const double k = std::max(0.0, (alvo - p.t) / (q.t - p.t));
+        for (int c = 0; c < 7; ++c)
+        {
+            const double d = c >= 3 && c <= 5 ? curto(q.f[c] - p.f[c]) : q.f[c] - p.f[c];
+            f[c] = float(p.f[c] + d * k);
+        }
+    }
+};
+
+struct CameraViva
+{
+    static constexpr size_t TAM = 0x3000;
+    unsigned long long base = 0;
+    size_t desloc = 0; // 0 = ainda nao encontrado
+    int amostras = 0;
+    float ultimo[7] = {}; // camera do arquivo anterior
+    int divergencias = 0;
+    HistoricoCamera hist;
+
+    static bool ler(unsigned long long ender, void *dst, size_t n)
+    {
+        SIZE_T lidos = 0; // falha sem derrubar o jogo se o endereco nao valer mais
+        return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(ender), dst, n, &lidos) && lidos == n;
+    }
+    static bool igual(const float *f, const Valor &d)
+    {
+        static const char *const K[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
+        for (int i = 0; i < 7; ++i)
+            if (!std::isfinite(f[i]) || std::abs(double(f[i]) - d.num(K[i])) > (i < 3 ? 0.12 : 0.002)) return false;
+        return true;
+    }
+    // chamado a cada camera.json novo
+    void calibrar(const Valor &d)
+    {
+        const unsigned long long b = static_cast<unsigned long long>(std::max(0.0, d.num("cm")));
+        if (b != base) { base = b; desloc = 0; amostras = 0; hist.a.clear(); }
+        if (!base) return;
+        // camera parada ha dois arquivos e a memoria diz outra coisa: era uma copia que o jogo
+        // deixou de atualizar; procura de novo
+        const bool parada = igual(ultimo, d);
+        static const char *const K[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
+        for (int i = 0; i < 7; ++i) ultimo[i] = float(d.num(K[i]));
+        float f[7];
+        if (desloc && parada && (!ler(base + desloc, f, sizeof(f)) || !igual(f, d)))
+        {
+            if (++divergencias >= 3) { desloc = 0; amostras = 0; divergencias = 0; hist.a.clear(); }
+        }
+        else if (parada) divergencias = 0;
+        if (desloc && amostras >= 400) return; // enquanto nao achar, continua procurando
+        if (std::abs(d.num("x")) + std::abs(d.num("y")) + std::abs(d.num("z")) < 1) return; // camera na origem: ambiguo
+        ++amostras;
+        // a copia atual da camera vem antes da copia do quadro anterior: fica o menor deslocamento
+        static float mem[TAM / 4];
+        size_t n = TAM;
+        while (n >= 0x400 && !ler(base, mem, n)) n /= 2;
+        if (n < 0x400) return;
+        const size_t fim = desloc ? desloc / 4 : n / 4 - 7;
+        for (size_t i = 8; i < fim; ++i)
+            if (igual(mem + i, d)) { desloc = i * 4; break; }
+    }
+    // troca a camera do arquivo pela da memoria, se ela for plausivel
+    bool aplicar(Valor &d, double t = 0, double atraso = 0)
+    {
+        float f[7];
+        if (!base || !desloc || !ler(base + desloc, f, sizeof(f))) return false;
+        for (float v : f) if (!std::isfinite(v)) return false;
+        if (f[6] < 5 || f[6] > 170 || std::abs(f[3]) > 360 || std::abs(f[4]) > 720 || std::abs(f[5]) > 360) return false;
+        const double dx = f[0] - d.num("x"), dy = f[1] - d.num("y"), dz = f[2] - d.num("z");
+        if (dx * dx + dy * dy + dz * dz > 1500.0 * 1500.0) return false; // 15 m em 50 ms: nao e a camera
+        hist.incluir(t, f);
+        hist.em(atraso, f);
+        static const char *const K[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
+        for (auto &c : d.o)
+            for (int i = 0; i < 7; ++i)
+                if (c.first == K[i]) c.second.n = f[i];
+        return true;
+    }
+} camera_viva;
+bool usando_camera_viva = false;
+
+// O mod apaga e recria camera.json 20 vezes por segundo. Olhar se o arquivo existe a cada quadro
+// fazia tudo sumir por um quadro (piscar) quando a consulta caia entre apagar e recriar.
+// Por isso vale a data da ultima leitura boa: some so se o mod parar de gravar por 2 s.
+double idade_camera() { return camera.t == Valor::Obj ? idade_data(mt_camera) : 1e9; }
+bool camera_recente() { return idade_camera() <= 2.0; }
 
 void atualizar_dados()
 {
-    ler_json(arq_camera, camera, mt_camera);
+    if (ler_json(arq_camera, camera, mt_camera)) camera_viva.calibrar(camera);
     if (ler_json(arq_estado, estado, mt_estado))
     {
         categorias.clear();
@@ -325,9 +629,13 @@ void atualizar_dados()
                 if (const Valor *its = c.campo("itens"); its && its->t == Valor::Lista)
                     for (const Valor &it : its->a)
                         cat.itens.push_back({ it.txt("n"), it.num("x"), it.num("y"), it.num("z"), it.boo("h") });
+                if (const Valor *its = c.campo("coletados"); its && its->t == Valor::Lista)
+                    for (const Valor &it : its->a)
+                        cat.coletados.push_back({ it.txt("n"), it.num("x"), it.num("y"), it.num("z"), it.boo("h"), true });
                 cat.total = int(c.num("total", double(cat.itens.size())));
                 cat.nome_en = c.txt("nome_en");
                 cat.nome_pt = c.txt("nome_pt");
+                cat.nome_zh = c.txt("nome_zh");
                 categorias.push_back(std::move(cat));
             }
     }
@@ -401,12 +709,51 @@ void texto_contorno(ImDrawList *dl, ImVec2 p, ImU32 c, const char *t, float tama
     dl->AddText(fonte, tamanho, p, c, t, nullptr, 0.f, nullptr);
 }
 
+// desenha os icones na lista do ImGui
+struct PincelImGui : icones::Pincel
+{
+    ImDrawList *dl;
+    std::vector<ImVec2> tmp;
+    bool apagado = false; // item ja coletado
+    explicit PincelImGui(ImDrawList *lista) : dl(lista) {}
+    ImU32 tom(ImU32 c) const { return apagado ? icones::apagar(c) : c; }
+
+    // prepara o poligono para o ImGui: sem ponto final repetido e em sentido horario
+    static void normalizar(std::vector<ImVec2> &p)
+    {
+        while (p.size() > 3 && std::abs(p.front().x - p.back().x) < .01f && std::abs(p.front().y - p.back().y) < .01f) p.pop_back();
+        float area = 0;
+        for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) area += p[j].x * p[i].y - p[i].x * p[j].y;
+        if (area < 0) std::reverse(p.begin(), p.end());
+    }
+    void poligono(const ImVec2 *p, int n, ImU32 c) override { tmp.assign(p, p + n); normalizar(tmp); dl->AddConcavePolyFilled(tmp.data(), int(tmp.size()), tom(c)); }
+    void linha(const ImVec2 *p, int n, ImU32 c, float esp, bool fechada) override
+    {
+        tmp.assign(p, p + n);
+        if (fechada) normalizar(tmp);
+        dl->AddPolyline(tmp.data(), int(tmp.size()), tom(c), fechada ? ImDrawFlags_Closed : 0, esp);
+    }
+    void circulo(ImVec2 o, float r, ImU32 c) override { dl->AddCircleFilled(o, r, tom(c), 0); }
+};
+
 struct Alvo { const Item *it; double d; int cat; };
+
+// o mais proximo ainda nao coletado (a lista ja vem por distancia)
+const Alvo *primeiro_que_falta(const std::vector<Alvo> &l)
+{
+    for (const Alvo &a : l) if (!a.it->coletado) return &a;
+    return nullptr;
+}
+
+som::Tocador tocador;
+som::Ritmo ritmo;
 
 void desenhar(reshade::api::effect_runtime *runtime)
 {
-    // atalho Ctrl+Shift+I
-    if (runtime->is_key_down(VK_CONTROL) && runtime->is_key_down(VK_SHIFT) && runtime->is_key_pressed('I'))
+    tratar_captura(runtime);
+    if (soltar_tecla && !runtime->is_key_down(uint32_t(soltar_tecla))) soltar_tecla = 0;
+    else if (!soltar_tecla && !capturando_atalho && cfg.atalho && runtime->is_key_pressed(uint32_t(cfg.atalho)) &&
+             atalho_bate(runtime->is_key_down(VK_CONTROL), runtime->is_key_down(VK_SHIFT), runtime->is_key_down(VK_MENU)))
     {
         cfg.ativo = !cfg.ativo;
         salvar_config();
@@ -414,7 +761,7 @@ void desenhar(reshade::api::effect_runtime *runtime)
     if (!cfg.ativo) return;
 
     atualizar_dados();
-    if (camera.t != Valor::Obj || idade_arquivo(arq_camera) > 2.0) return; // jogo pausado/menu/mod parado
+    if (!camera_recente()) return; // jogo pausado/menu/mod parado
     enviar_sinal();
 
     const ImVec2 tela = ImGui::GetIO().DisplaySize;
@@ -422,24 +769,36 @@ void desenhar(reshade::api::effect_runtime *runtime)
     const float esc = std::clamp(cfg.escala, 0.5f, 3.f);
     const float fonte = ImGui::GetFontSize() * esc;
     ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
-    Cam cam(camera);
+    PincelImGui pincel(dl);
+    Valor agora = camera;
+    static const double freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return double(f.QuadPart); }();
+    LARGE_INTEGER tique; QueryPerformanceCounter(&tique);
+    usando_camera_viva = camera_viva.aplicar(agora, double(tique.QuadPart) / freq, cfg.sincronia / 1000.0);
+    Cam cam(agora);
 
     std::vector<Alvo> lista;
     const Alvo *alvo = nullptr;
     for (const Categoria &c : categorias)
     {
         if (!revelada(c.i)) continue; // categorias escolhidas na aba do add-on
-        for (const Item &it : c.itens)
+        for (const std::vector<Item> *itens : { &c.itens, &c.coletados })
         {
-            if (cfg.esconder_ocultos && it.oculto) continue;
-            double d = cam.dist(it.x, it.y, it.z);
-            const double lim = limite(c);
-            if (lim > 0 && d > lim) continue; // distancia de exibicao da categoria
-            lista.push_back({ &it, d, c.i });
+            if (itens == &c.coletados && !cfg.mostrar_coletados) continue;
+            for (const Item &it : *itens)
+            {
+                if (cfg.esconder_ocultos && it.oculto) continue;
+                double d = cam.dist(it.x, it.y, it.z);
+                const double lim = limite(c);
+                if (lim > 0 && d > lim) continue; // distancia de exibicao da categoria
+                lista.push_back({ &it, d, c.i });
+            }
         }
     }
     std::sort(lista.begin(), lista.end(), [](const Alvo &a, const Alvo &b) { return a.d < b.d; });
-    if (!lista.empty()) alvo = &lista.front(); // mais proximo entre as categorias reveladas
+    alvo = primeiro_que_falta(lista); // a seta e a bussola so seguem o que ainda falta coletar
+
+    if (cfg.som && ritmo.passo(GetTickCount64() / 1000.0, alvo ? alvo->d : -1, cfg.som_alcance, cfg.som_calar ? cfg.som_raio : 0))
+        tocador.tocar(som::nota(alvo->d, cfg.som_alcance), cfg.som_volume / 100.0);
 
     char rotulo[160];
     if (cfg.marcadores)
@@ -447,24 +806,44 @@ void desenhar(reshade::api::effect_runtime *runtime)
         // limite POR CATEGORIA: uma categoria com muitos itens perto (ex.: 432 macas)
         // nao pode esconder as outras categorias marcadas
         std::map<int, int> por_cat;
+        std::vector<std::pair<const Alvo *, ImVec2>> visiveis;
         for (const Alvo &a : lista)
         {
-            int &n = por_cat[a.cat];
+            int &n = por_cat[a.it->coletado ? -a.cat : a.cat]; // os coletados nao ocupam a vaga dos que faltam
             if (n >= cfg.max_marcadores) continue;
             ImVec2 s;
             if (!cam.projetar(a.it->x, a.it->y, a.it->z, W, H, s) || s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) continue;
             ++n;
-            ImU32 c = cor(std::abs(a.cat));
-            float t = float(std::clamp(13.0 - a.d / 25.0, 5.0, 13.0)) * esc;
-            ImVec2 pts[4] = { { s.x, s.y - t }, { s.x + t, s.y }, { s.x, s.y + t }, { s.x - t, s.y } };
-            dl->AddConvexPolyFilled(pts, 4, c);
-            dl->AddPolyline(pts, 4, PRETO, ImDrawFlags_Closed, 2.f);
+            visiveis.push_back({ &a, s });
+        }
+        // do mais longe para o mais perto: o item proximo fica por cima
+        for (auto v = visiveis.rbegin(); v != visiveis.rend(); ++v)
+        {
+            const Alvo &a = *v->first;
+            const ImVec2 s = v->second;
+            pincel.apagado = a.it->coletado;
+            const ImU32 c = cor(a.cat);
+            float t;
+            if (cfg.icones)
+            {
+                t = float(std::clamp(17.0 - a.d / 30.0, 10.0, 17.0)) * esc;
+                icones::desenhar(pincel, a.cat, s, t, c);
+                t *= 1.15f; // contorno
+            }
+            else
+            {
+                t = float(std::clamp(13.0 - a.d / 25.0, 5.0, 13.0)) * esc;
+                ImVec2 pts[4] = { { s.x, s.y - t }, { s.x + t, s.y }, { s.x, s.y + t }, { s.x - t, s.y } };
+                dl->AddConvexPolyFilled(pts, 4, pincel.tom(c));
+                dl->AddPolyline(pts, 4, PRETO, ImDrawFlags_Closed, 2.f);
+            }
             if (cfg.nomes) snprintf(rotulo, sizeof(rotulo), "%s  %.0f m", a.it->nome.c_str(), a.d);
             else snprintf(rotulo, sizeof(rotulo), "%.0f m", a.d);
             ImVec2 tam = ImGui::CalcTextSize(rotulo);
             tam.x *= esc; tam.y *= esc;
-            texto_contorno(dl, ImVec2(s.x - tam.x / 2, s.y - t - tam.y - 2), c, rotulo, fonte);
+            texto_contorno(dl, ImVec2(s.x - tam.x / 2, s.y - t - tam.y - 2), pincel.tom(c), rotulo, fonte);
         }
+        pincel.apagado = false;
     }
 
     if (cfg.seta && alvo)
@@ -512,21 +891,31 @@ void desenhar(reshade::api::effect_runtime *runtime)
         }
         texto_contorno(dl, ImVec2(W / 2 - 4 * esc, yb - 20 * esc), IM_COL32_WHITE, "v", fonte);
         std::map<int, int> por_cat; // ate 20 pontos por categoria na bussola
+        float alvo_x = -1;
         for (const Alvo &a : lista)
         {
-            if (por_cat[a.cat]++ >= 20) continue;
+            if (a.it->coletado || por_cat[a.cat]++ >= 20) continue;
             double ru = cam.rumo(a.it->x, a.it->y);
             if (std::abs(ru) > 90) continue;
             float xx = float(W / 2 + ru / 90 * larg / 2);
             bool eh_alvo = alvo && a.it == alvo->it;
             float r = (eh_alvo ? 6.f : 3.f) * esc;
-            dl->AddCircleFilled(ImVec2(xx, yb + 4 * esc + r), r + 1, PRETO, 0);
-            dl->AddCircleFilled(ImVec2(xx, yb + 4 * esc + r), r, cor(std::abs(a.cat)), 0);
-            if (eh_alvo)
+            if (!eh_alvo || !cfg.icones)
+            {
+                dl->AddCircleFilled(ImVec2(xx, yb + 4 * esc + r), r + 1, PRETO, 0);
+                dl->AddCircleFilled(ImVec2(xx, yb + 4 * esc + r), r, cor(std::abs(a.cat)), 0);
+            }
+            if (eh_alvo) alvo_x = xx;
+        }
+        if (alvo_x >= 0) // por ultimo, para os pontos vizinhos nao cobrirem o alvo
+        {
+            const Alvo &a = *alvo;
+            const float xx = alvo_x;
+            if (cfg.icones) icones::desenhar(pincel, a.cat, ImVec2(xx, yb + 11 * esc), 9 * esc, cor(std::abs(a.cat)));
             {
                 snprintf(rotulo, sizeof(rotulo), "%.0f m", a.d);
                 ImVec2 tam = ImGui::CalcTextSize(rotulo);
-                texto_contorno(dl, ImVec2(xx - tam.x * esc / 2, yb + 18 * esc), cor(alvo->cat), rotulo, fonte);
+                texto_contorno(dl, ImVec2(xx - tam.x * esc / 2, yb + (cfg.icones ? 23 : 18) * esc), cor(alvo->cat), rotulo, fonte);
             }
         }
         if (alvo)
@@ -541,37 +930,214 @@ void desenhar(reshade::api::effect_runtime *runtime)
 // nome da categoria no idioma da interface (o mod envia os dois)
 const std::string &nome_cat(const Categoria &c)
 {
-    const std::string &n = em_pt() ? c.nome_pt : c.nome_en;
+    const std::string &n = em_pt() ? c.nome_pt : em_zh() ? c.nome_zh : c.nome_en;
     return n.empty() ? c.nome : n;
 }
 
+// ---------------------------------------------------------------------------
+// teleporte: o add-on pede, o mod Lua move o jogador (em ate meio segundo)
+// ---------------------------------------------------------------------------
+ULONGLONG comando_enviado = 0; // quando saiu o ultimo comando (0 = nenhum)
+bool pode_voltar = false, pode_origem = false; // informado pelo mod (vale tambem para o F8 e a janela)
+
+// acrescenta uma linha a comandos.txt, que o mod le e apaga
+bool enviar_comando(std::string linha)
+{
+    linha.erase(std::remove_if(linha.begin(), linha.end(), [](unsigned char c) { return c < 32; }), linha.end());
+    linha += "\n";
+    HANDLE h = CreateFileW(arq_comandos.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0;
+    const bool ok = WriteFile(h, linha.data(), DWORD(linha.size()), &n, nullptr) && n == linha.size();
+    CloseHandle(h);
+    if (ok) comando_enviado = GetTickCount64();
+    return ok;
+}
+
+void teleportar(int categoria, const std::string &nome)
+{
+    enviar_comando("teleportar " + std::to_string(categoria) + " " + nome);
+}
+
+// direcao em relacao a camera: 0 = a frente, positivo = a direita
+const char *direcao(double rumo)
+{
+    const double a = std::abs(rumo);
+    if (a <= 22.5) return TR("ahead", "a frente");
+    if (a > 157.5) return TR("behind", "atras");
+    const bool d = rumo > 0;
+    if (a <= 67.5) return d ? TR("ahead right", "frente-direita") : TR("ahead left", "frente-esquerda");
+    if (a <= 112.5) return d ? TR("right", "direita") : TR("left", "esquerda");
+    return d ? TR("behind right", "atras-direita") : TR("behind left", "atras-esquerda");
+}
+
+// itens das categorias reveladas, do mais perto ao mais longe (sem o limite de distancia da tela)
+std::vector<Alvo> itens_proximos(const Cam &cam)
+{
+    std::vector<Alvo> l;
+    for (const Categoria &c : categorias)
+        if (revelada(c.i))
+            for (const std::vector<Item> *itens : { &c.itens, &c.coletados })
+                for (const Item &it : *itens)
+                    if ((!it.coletado || cfg.mostrar_coletados) && !(cfg.esconder_ocultos && it.oculto)) l.push_back({ &it, cam.dist(it.x, it.y, it.z), c.i });
+    std::sort(l.begin(), l.end(), [](const Alvo &a, const Alvo &b) { return a.d < b.d; });
+    return l;
+}
+
+void secao_teleporte()
+{
+    if (!cfg.ativo) atualizar_dados(); // com os marcadores desligados ninguem mais le os arquivos
+    if (!camera_recente() || categorias.empty())
+    {
+        ImGui::TextDisabled("%s", TR("Load a save to see the items.", "Carregue um save para ver os itens."));
+        return;
+    }
+    const Cam cam(camera);
+    const std::vector<Alvo> lista = itens_proximos(cam);
+    char txt[160];
+    const Alvo *const falta = primeiro_que_falta(lista);
+    ImGui::BeginDisabled(!falta);
+    if (ImGui::Button(TR("Teleport to the nearest###telep", "Teleportar para o mais proximo###telep")) && falta) teleportar(falta->cat, falta->it->nome);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    pode_voltar = estado.boo("voltar");
+    pode_origem = estado.boo("origem");
+    ImGui::BeginDisabled(!pode_voltar);
+    if (ImGui::Button(TR("Go back###volta", "Voltar###volta"))) enviar_comando("voltar");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!pode_origem);
+    if (ImGui::Button(TR("Original position###origem", "Posicao original###origem"))) enviar_comando("origem");
+    ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 200, 60, 255));
+    ImGui::TextWrapped("%s", TR("Warning: far away areas may not be loaded. You can fall into the void or the game can crash. Save first.",
+                                "Aviso: areas distantes podem nao estar carregadas. Voce pode cair no vazio ou o jogo pode travar. Salve antes."));
+    ImGui::PopStyleColor(1);
+    ImGui::TextDisabled("%s", TR("Go back = before the last teleport. Original position = last solid ground before the jumps.",
+                                 "Voltar = antes do ultimo teleporte. Posicao original = ultimo chao firme antes dos saltos."));
+    // o mod apaga o arquivo ao ler; se ele continua la, o mod nao esta respondendo
+    if (comando_enviado && GetTickCount64() - comando_enviado > 3000 && GetFileAttributesW(arq_comandos.c_str()) != INVALID_FILE_ATTRIBUTES)
+        ImGui::TextUnformatted(TR("The mod did not answer. Is the game paused?", "O mod nao respondeu. O jogo esta pausado?"));
+    ImGui::TextDisabled("%s", TR("Items of the checked categories, nearest first.",
+                                 "Itens das categorias marcadas, do mais perto ao mais longe."));
+    if (lista.empty())
+    {
+        ImGui::TextDisabled("%s", TR("No items of the checked categories on this map.", "Nenhum item das categorias marcadas neste mapa."));
+        return;
+    }
+    const float alt = ImGui::GetFrameHeight();
+    const size_t n = std::min<size_t>(lista.size(), 40);
+    if (ImGui::BeginChild("##itens", ImVec2(0, (alt + 4) * float(std::min<size_t>(n, 9)) + 10), ImGuiChildFlags_Borders, 0))
+    {
+        PincelImGui pincel(ImGui::GetWindowDrawList());
+        for (size_t k = 0; k < n; ++k)
+        {
+            const Alvo &a = lista[k];
+            ImGui::PushID(int(k));
+            if (ImGui::Button(TR("Teleport###t", "Teleportar###t"))) teleportar(a.cat, a.it->nome);
+            ImGui::SameLine();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(alt, alt));
+            pincel.apagado = a.it->coletado;
+            icones::desenhar(pincel, cfg.icones ? a.cat : 0, ImVec2(p.x + alt / 2, p.y + alt / 2), alt * .44f, cor(a.cat));
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            const char *nome = "";
+            for (const Categoria &c : categorias) if (c.i == a.cat) nome = nome_cat(c).c_str();
+            const double dz = (a.it->z - cam.z) / 100;
+            snprintf(txt, sizeof(txt), "%.0f m  %s  (%+.0f m)  %s%s", a.d, direcao(cam.rumo(a.it->x, a.it->y)), dz, nome,
+                     a.it->coletado ? TR("  [collected]", "  [coletado]") : "");
+            ImGui::TextUnformatted(txt);
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+}
+
 // aba de configuracoes em ReShade > Add-ons
-void configuracoes(reshade::api::effect_runtime *)
+void configuracoes(reshade::api::effect_runtime *runtime)
 {
     bool mudou = false;
     char rotulo[256];
-    mudou |= ImGui::Checkbox(TR("Enable reveal (Ctrl+Shift+I)###ativo", "Ativar revelacao (Ctrl+Shift+I)###ativo"), &cfg.ativo);
+    ImFont *const fonte_atual = ImGui::GetFont();
+    fonte_chinesa = fonte_atual->IsGlyphInFont(0x5541) && fonte_atual->IsGlyphInFont(0x7075) && fonte_atual->IsGlyphInFont(0x955C);
+    snprintf(rotulo, sizeof(rotulo), TR("Enable reveal (%s)###ativo", "Ativar revelacao (%s)###ativo"), nome_atalho().c_str());
+    mudou |= ImGui::Checkbox(rotulo, &cfg.ativo);
+    if (capturando_atalho)
+    {
+        ImGui::TextUnformatted(TR("Press the new shortcut (Esc cancels)...", "Pressione o novo atalho (Esc cancela)..."));
+        if (runtime->is_key_pressed(VK_ESCAPE)) capturando_atalho = false;
+        for (int vk = 8; capturando_atalho && vk <= 0xFE; ++vk)
+            if (tecla_valida(vk) && runtime->is_key_pressed(uint32_t(vk)))
+            {
+                cfg.atalho = vk;
+                cfg.atalho_ctrl = runtime->is_key_down(VK_CONTROL);
+                cfg.atalho_shift = runtime->is_key_down(VK_SHIFT);
+                cfg.atalho_alt = runtime->is_key_down(VK_MENU);
+                capturando_atalho = false;
+                soltar_tecla = vk;
+                mudou = true;
+            }
+    }
+    else
+    {
+        if (ImGui::SmallButton(TR("Change shortcut###mudaatalho", "Mudar atalho###mudaatalho"))) capturando_atalho = true;
+        ImGui::SameLine();
+        if (ImGui::SmallButton(TR("No shortcut###sematalho", "Sem atalho###sematalho"))) { cfg.atalho = 0; mudou = true; }
+    }
+    if (ImGui::Checkbox(TR("PrintScreen saves to the Steam screenshot library###captura",
+                           "PrintScreen salva na biblioteca de capturas da Steam###captura"), &cfg.captura_steam))
+    {
+        mudou = true;
+        ajustar_tecla_captura();
+    }
+    ImGui::TextDisabled("%s", TR("Takes effect the next time the game starts. Turn it off if PrintScreen is already your Steam key.",
+                                 "Vale na proxima abertura do jogo. Desligue se o PrintScreen ja for a sua tecla na Steam."));
 
     if (ImGui::CollapsingHeader(TR("Reveal methods###metodos", "Metodos de revelacao###metodos"), ImGuiTreeNodeFlags_DefaultOpen))
     {
         mudou |= ImGui::Checkbox(TR("Item markers (through walls)###marc", "Marcadores nos itens (atraves das paredes)###marc"), &cfg.marcadores);
+        mudou |= ImGui::Checkbox(TR("Item icons (off = diamonds)###icones", "Icones dos itens (desligado = losangos)###icones"), &cfg.icones);
         mudou |= ImGui::Checkbox(TR("Show actor name on marker###nomes", "Mostrar nome do ator no marcador###nomes"), &cfg.nomes);
         mudou |= ImGui::Checkbox(TR("Screen-edge arrow to the nearest###seta", "Seta na borda para o mais proximo###seta"), &cfg.seta);
         mudou |= ImGui::Checkbox(TR("Compass at the top###bussola", "Bussola no topo###bussola"), &cfg.bussola);
+        if (ImGui::Checkbox(TR("Proximity sound###som", "Som de proximidade###som"), &cfg.som)) { mudou = true; tocador.tentar_de_novo(); }
+        if (cfg.som)
+        {
+            ImGui::Indent(22.f);
+            mudou |= ImGui::SliderInt(TR("Range###somalc", "Alcance###somalc"), &cfg.som_alcance, 10, 200, "%d m", ImGuiSliderFlags_AlwaysClamp);
+            mudou |= ImGui::SliderInt(TR("Volume###somvol", "Volume###somvol"), &cfg.som_volume, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+            mudou |= ImGui::Checkbox(TR("Silence when close to the item###somcalar", "Silenciar ao chegar perto do item###somcalar"), &cfg.som_calar);
+            if (cfg.som_calar)
+                mudou |= ImGui::SliderInt(TR("Silence radius###somraio", "Raio de silencio###somraio"), &cfg.som_raio, 1, 50, "%d m", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::SmallButton(TR("Test sound###somteste", "Testar som###somteste"))) { tocador.tentar_de_novo(); tocador.tocar(493.88, cfg.som_volume / 100.0); }
+            ImGui::TextDisabled("%s", TR("Follows the nearest item still missing. Faster = closer.", "Segue o item que falta mais perto. Mais rapido = mais perto."));
+            ImGui::Unindent(22.f);
+        }
         mudou |= ImGui::SliderInt(TR("Max. markers per category###maxm", "Max. de marcadores por categoria###maxm"), &cfg.max_marcadores, 1, 300);
         mudou |= ImGui::SliderFloat(TR("Scale###esc", "Escala###esc"), &cfg.escala, 0.5f, 3.f, "%.2f");
+        mudou |= ImGui::SliderInt(TR("Camera sync###sinc", "Sincronia da camera###sinc"), &cfg.sincronia, -40, 60, "%d ms", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::TextDisabled("%s", TR("Turning the camera: icons drag behind = lower it; icons run ahead = raise it. 0 = off.",
+                                     "Ao girar a camera: icones atrasados = diminua; icones adiantados = aumente. 0 = desligado."));
     }
 
     if (ImGui::CollapsingHeader(TR("Revealed categories###cats", "Categorias reveladas###cats"), ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextDisabled("%s", TR("Each collectible type is toggled separately (independent of F5/meter).",
                                      "Cada tipo de coletavel liga/desliga separadamente (independe do F5/medidor)."));
+        mudou |= ImGui::Checkbox(TR("Show items already collected (New Game+), in gray###coletados",
+                                    "Mostrar itens ja coletados (Novo Jogo+), em cinza###coletados"), &cfg.mostrar_coletados);
         if (categorias.empty())
             ImGui::TextDisabled("%s", TR("Waiting for estado.json from the Lua mod...", "Aguardando estado.json do mod Lua..."));
         for (const Categoria &c : categorias)
         {
             ImGui::PushID(c.i);
-            ImGui::ColorButton("##cor", cor4(c.i), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker, ImVec2(14, 14));
+            const ImVec2 canto = ImGui::GetCursorScreenPos();
+            const float lado = ImGui::GetFrameHeight();
+            ImGui::Dummy(ImVec2(lado + 4, lado));
+            PincelImGui legenda(ImGui::GetWindowDrawList());
+            icones::desenhar(legenda, cfg.icones ? c.i : 0, ImVec2(canto.x + lado / 2 + 2, canto.y + lado / 2), lado * .46f, cor(c.i));
             ImGui::SameLine();
             bool v = revelada(c.i);
             snprintf(rotulo, sizeof(rotulo), TR("%s  [%s]  (%d on map)###rev", "%s  [%s]  (%d no mapa)###rev"),
@@ -622,9 +1188,18 @@ void configuracoes(reshade::api::effect_runtime *)
         }
     }
 
+    if (ImGui::CollapsingHeader(TR("Nearest items and teleport###teleporte", "Itens proximos e teleporte###teleporte"), ImGuiTreeNodeFlags_DefaultOpen))
+        secao_teleporte();
+
     if (ImGui::CollapsingHeader(TR("Reveal filter###filtro", "Filtro da revelacao###filtro")))
     {
         mudou |= ImGui::Checkbox(TR("Don't reveal hidden items###ocultos", "Nao revelar itens ocultos###ocultos"), &cfg.esconder_ocultos);
+        ImGui::PushTextWrapPos(0.f);
+        ImGui::TextDisabled("%s", TR("Hides items that exist on the map but that the game keeps invisible right now, for example until a mission event. "
+                                     "Turn it on if you reach an icon and find nothing there.",
+                                     "Esconde itens que existem no mapa, mas que o jogo mantem invisiveis neste momento, por exemplo ate um evento da missao. "
+                                     "Marque se voce chegar a um icone e nao encontrar nada."));
+        ImGui::PopTextWrapPos();
     }
 
     if (ImGui::CollapsingHeader("Language / Idioma###idioma"))
@@ -634,22 +1209,36 @@ void configuracoes(reshade::api::effect_runtime *)
         mudou |= ImGui::RadioButton("English###l1", &cfg.idioma, 1);
         ImGui::SameLine();
         mudou |= ImGui::RadioButton("Portugues (Brasil)###l2", &cfg.idioma, 2);
+        ImGui::SameLine();
+        mudou |= ImGui::RadioButton(fonte_chinesa ? "\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87###l3" : "Chinese (Simplified)###l3", &cfg.idioma, 3);
+        if (quer_zh() && !fonte_chinesa)
+        {
+            ImGui::TextUnformatted("The current ReShade font has no Chinese characters.");
+            if (usar_fonte_chinesa) ImGui::TextUnformatted("Font set. Restart the game to see the panel in Chinese.");
+            else if (ImGui::SmallButton("Use the Windows Chinese font (Microsoft YaHei)"))
+            {
+                usar_fonte_chinesa = true;
+                aplicar_fonte_chinesa(true);
+            }
+        }
         ImGui::TextDisabled(TR("Mod language: %s", "Idioma do mod: %s"), idioma_mod.c_str());
     }
     if (mudou) salvar_config();
 
     if (ImGui::CollapsingHeader(TR("Status###estado", "Estado###estado")))
     {
-        double idade = idade_arquivo(arq_camera);
+        double idade = idade_camera();
         int total = 0, rev = 0;
         for (const auto &c : categorias) { total += c.total; if (revelada(c.i)) rev += c.total; }
         if (idade > 1e8) ImGui::TextDisabled("%s", TR("camera.json not found - is the Lua mod running?", "camera.json nao encontrado - o mod Lua esta rodando?"));
         else ImGui::TextDisabled(TR("camera.json: %.1f s ago | %d items on map | %d revealed", "camera.json: %.1f s atras | %d itens no mapa | %d revelados"), idade, total, rev);
+        ImGui::TextDisabled("%s", usando_camera_viva ? TR("Camera: live (every frame)", "Camera: ao vivo (a cada quadro)")
+                                                     : TR("Camera: from file (every 50 ms)", "Camera: pelo arquivo (a cada 50 ms)"));
     }
 }
 } // namespace
 
-BOOL APIENTRY DllMain(HMODULE modulo, DWORD motivo, LPVOID)
+BOOL APIENTRY DllMain(HMODULE modulo, DWORD motivo, LPVOID reservado)
 {
     switch (motivo)
     {
@@ -657,10 +1246,20 @@ BOOL APIENTRY DllMain(HMODULE modulo, DWORD motivo, LPVOID)
         if (!reshade::register_addon(modulo)) return FALSE;
         definir_caminhos(modulo);
         carregar_config();
+        ajustar_tecla_captura();
+        reshade::get_config_value(nullptr, "RevelaZunidores", "FonteChinesa", usar_fonte_chinesa);
+        // so com o chines escolhido: quem voltou a outro idioma e limpou a fonte fica com a padrao
+        if (usar_fonte_chinesa && cfg.idioma == 3) aplicar_fonte_chinesa(false);
+        else if (usar_fonte_chinesa)
+        {
+            usar_fonte_chinesa = false;
+            reshade::set_config_value(nullptr, "RevelaZunidores", "FonteChinesa", false);
+        }
         reshade::register_event<reshade::addon_event::reshade_overlay>(desenhar);
         reshade::register_overlay(nullptr, configuracoes);
         break;
     case DLL_PROCESS_DETACH:
+        if (!reservado) tocador.fechar(); // so ao descarregar o add-on; no fim do processo o Windows cuida disso
         reshade::unregister_overlay(nullptr, configuracoes);
         reshade::unregister_event<reshade::addon_event::reshade_overlay>(desenhar);
         reshade::unregister_addon(modulo);

@@ -22,58 +22,85 @@
 --   Esconderijo Cacador .. BP_LootBox_CrateHunter_DLC3
 --   Estatuetas DLC4 ...... BP_PickableBoy_Collectable_<Local> (11 classes = 11 da conquista)
 --   Golfinho secreto ..... BP_Pickble_Dolphin_DLC4 (mascotes da DLC3: BP_Pickble_Dolphin_Mascot_*)
---   Corpos DLC4 .......... BP_DLC4_CrystalPeople_Corpses (a verificar se sao os "corpos falantes")
--- Peras de Limbo e a boneca estranha da DLC4 nao tem classe propria nos .pak;
--- talvez sejam uma variacao de outra classe (ex.: ENUM_MoneyType das moedas). Use F6.
+--   Corpos DLC4 .......... BP_DLC4_CrystalPeople_Corpses = corpos neuropolimericos, so cenario.
+--                          NAO sao corpos falantes (saves da DLC4: 51 deles e nenhum BP_CorpseDialog).
+-- Peras de Limbo: nao ha classe coletavel nos .pak nem nos saves (as BP_*Pear* sao cenario e comida).
+-- A boneca estranha da DLC4 nao tem classe propria; talvez seja uma variacao de outra. Use F6.
 --
 -- Quantidades de referencia: prioridade para o contador das conquistas da Steam
 -- (steamcommunity.com/stats/668580/achievements, consultado em 14/11/2026).
 -- "Steam" = contador da conquista; "guias" = catalogo atomic_heart_colecionaveis_referencias.md,
 -- usado so quando nao existe conquista com contador para aquele item.
 return {
-    -- Idioma das mensagens do mod e dos nomes das categorias: "en" (padrao) ou "pt-BR".
+    -- Idioma das mensagens do mod e dos nomes das categorias: "en" (padrao), "pt-BR" ou "zh-CN".
     -- A janela de menu e o add-on do ReShade seguem este idioma (cada um pode trocar).
     IDIOMA = "en",
 
+    -- Esconde o que voce ja obteve: zunidores ouvidos, corpos e animais com quem ja falou,
+    -- projetos conhecidos e baus abertos. Vale tambem no Novo Jogo+, em que o jogo recoloca
+    -- no mapa itens que ja estao no seu registro. false = mostra tudo como se faltasse.
+    -- Para ver os ja coletados em outra cor, deixe true e marque a opcao no painel do ReShade.
+    OCULTAR_COLETADOS = true,
+
+    -- Teclas no jogo (nomes do UE4SS: F1 a F12, A a Z, NUM_ZERO, PAGE_UP...). "" = desligada.
+    -- O atalho dos marcadores (Ctrl+Shift+I) muda no ReShade: Home > Add-ons > RevelaZunidores.
+    TECLAS = {
+        CATEGORIA = "F5",
+        CLASSES = "F6",
+        LISTAR = "F7",
+        TELEPORTAR = "F8",
+        INSPECIONAR = "F9",
+    },
+
     CATEGORIAS = {
         -- Jogo base
-        { nome = "Zunidores (Chirpers)", nome_en = "Chirpers",      conteudo = "Base + DLCs", palavras = { "Pickupable_AudioDiary" },
+        { nome = "Zunidores (Chirpers)", nome_zh = "啁啾表", nome_en = "Chirpers",      conteudo = "Base + DLCs", palavras = { "Pickupable_AudioDiary" }, registro = "diario",
           referencia = "Base 73 (Steam: Burning Ears) | DLC1 10, DLC3 17, DLC4 16 ou 17 (guias)",
-          referencia_en = "Base 73 (Steam: Burning Ears) | DLC1 10, DLC3 17, DLC4 16 or 17 (guides)" },
-        { nome = "Corpos falantes", nome_en = "Talking Dead",           conteudo = "Base + DLC3", palavras = { "CorpseDialog", "CrystalPeople_Corpses" },
+          referencia_en = "Base 73 (Steam: Burning Ears) | DLC1 10, DLC3 17, DLC4 16 or 17 (guides)",
+          referencia_zh = "本体 73（Steam：Burning Ears） | DLC1 10，DLC3 17，DLC4 16 或 17（攻略）" },
+        { nome = "Corpos falantes", nome_zh = "会说话的尸体", nome_en = "Talking Dead",           conteudo = "Base + DLC3", palavras = { "CorpseDialog" }, registro = "dialogo",
           referencia = "Base 46 (Steam: The Necromancer) | DLC3 10 (guias)",
-          referencia_en = "Base 46 (Steam: The Necromancer) | DLC3 10 (guides)" },
-        { nome = "Animais falantes / mortos", nome_en = "Talking / Dead Animals", conteudo = "Base + DLCs", palavras = { "TalkingAnimal", "AnimalDialogue", "DeadAnimal", "Dolphin_Dead" },
+          referencia_en = "Base 46 (Steam: The Necromancer) | DLC3 10 (guides)",
+          referencia_zh = "本体 46（Steam：The Necromancer） | DLC3 10（攻略）" },
+        { nome = "Animais falantes / mortos", nome_zh = "会说话的动物 / 动物尸体", nome_en = "Talking / Dead Animals", conteudo = "Base + DLCs", palavras = { "TalkingAnimal", "AnimalDialogue", "DeadAnimal", "Dolphin_Dead" }, registro = "dialogo",
           referencia = "Base 3 (Steam: Beast Friend) | DLC3 1, DLC4 1 (guias)",
-          referencia_en = "Base 3 (Steam: Beast Friend) | DLC3 1, DLC4 1 (guides)" },
-        { nome = "Baus Lootyagin", nome_en = "Lootyagin Chests",            conteudo = "Base",        palavras = { "LootBox_Crate" }, caminho = "/Indoor/Polygons/",
+          referencia_en = "Base 3 (Steam: Beast Friend) | DLC3 1, DLC4 1 (guides)",
+          referencia_zh = "本体 3（Steam：Beast Friend） | DLC3 1，DLC4 1（攻略）" },
+        { nome = "Baus Lootyagin", nome_zh = "货拖斯基的箱子", nome_en = "Lootyagin Chests",            conteudo = "Base",        palavras = { "LootBox_Crate" }, caminho = "/Indoor/Polygons/", registro = "bau",
           referencia = "24 (Steam: More Than Profit), em 8 Campos de Teste (Steam: Explorer/Clean-up)",
-          referencia_en = "24 (Steam: More Than Profit), in 8 Testing Grounds (Steam: Explorer/Clean-up)" },
-        { nome = "Projetos (Blueprints)", nome_en = "Blueprints",     conteudo = "Base + DLC1", palavras = { "_Recipe" },
+          referencia_en = "24 (Steam: More Than Profit), in 8 Testing Grounds (Steam: Explorer/Clean-up)",
+          referencia_zh = "24（Steam：More Than Profit），位于 8 个试验场（Steam：Explorer/Clean-up）" },
+        { nome = "Projetos (Blueprints)", nome_zh = "蓝图", nome_en = "Blueprints",     conteudo = "Base + DLC1", palavras = { "_Recipe" }, registro = "projeto",
           referencia = "Base 63 (guias; sem conquista com contador)",
-          referencia_en = "Base 63 (guides; no achievement counter)" },
+          referencia_en = "Base 63 (guides; no achievement counter)",
+          referencia_zh = "本体 63（攻略；无成就计数）" },
         -- DLC 1 - Annihilation Instinct
-        { nome = "Cartas Alionka", nome_en = "Alionka Cards",            conteudo = "DLC1",        palavras = { "Pickable_Alenka" },
+        { nome = "Cartas Alionka", nome_zh = "爱莲巧", nome_en = "Alionka Cards",            conteudo = "DLC1",        palavras = { "Pickable_Alenka" },
           referencia = "5 (guias; sem conquista com contador)",
-          referencia_en = "5 (guides; no achievement counter)" },
+          referencia_en = "5 (guides; no achievement counter)",
+          referencia_zh = "5（攻略；无成就计数）" },
         -- DLC 2 - Trapped in Limbo
-        { nome = "Macas (Limbo)", nome_en = "Apples (Limbo)",             conteudo = "DLC2",        palavras = { "Collectable_Limbo_Apple" }, distancia = 40,
+        { nome = "Macas (Limbo)", nome_zh = "苹果（灵薄域）", nome_en = "Apples (Limbo)",             conteudo = "DLC2",        palavras = { "Collectable_Limbo_Apple" }, distancia = 40,
           referencia = "114 (Steam: Apple Pie, 'todas as macas') | 3826 (Steam: Apple Pie 3826, total coletado)",
-          referencia_en = "114 (Steam: Apple Pie, 'all apples') | 3826 (Steam: Apple Pie 3826, total collected)" },
-        { nome = "Moedas (Limbo)", nome_en = "Gold Coins (Limbo)",            conteudo = "DLC2",        palavras = { "Collectable_Limbo_Coin" },
+          referencia_en = "114 (Steam: Apple Pie, 'all apples') | 3826 (Steam: Apple Pie 3826, total collected)",
+          referencia_zh = "114（Steam：Apple Pie，全部苹果） | 3826（Steam：Apple Pie 3826，收集总数）" },
+        { nome = "Moedas (Limbo)", nome_zh = "金币（灵薄域）", nome_en = "Gold Coins (Limbo)",            conteudo = "DLC2",        palavras = { "Collectable_Limbo_Coin" },
           referencia = "76 (Steam: Gold Rush) + 77a extra (Steam: Overkill, oculta) | guias citam 80",
-          referencia_en = "76 (Steam: Gold Rush) + extra 77th (Steam: Overkill, hidden) | guides say 80" },
-        { nome = "Peras (Limbo)", nome_en = "Pears (Limbo)",             conteudo = "DLC2",        palavras = { "Collectable_Limbo_Pear", "Pear", "Grusha" }, caminho = "/DLC2/",
-          referencia = "10 (guias; sem conquista com contador)",
-          referencia_en = "10 (guides; no achievement counter)" },
+          referencia_en = "76 (Steam: Gold Rush) + extra 77th (Steam: Overkill, hidden) | guides say 80",
+          referencia_zh = "76（Steam：Gold Rush） + 额外第 77 枚（Steam：Overkill，隐藏） | 攻略称 80" },
+        -- 9 era "Peras (Limbo)": nao existe pera coletavel no jogo. O numero fica reservado, porque o
+        -- ReShade.ini e a janela guardam os ajustes de cada categoria pelo numero.
+        { reservada = true },
         -- DLC 3 - Enchantment Under the Sea
-        { nome = "Esconderijos do Cacador", nome_en = "Hunter's Stashes",   conteudo = "DLC3",        palavras = { "CrateHunter" },
+        { nome = "Esconderijos do Cacador", nome_zh = "猎人的藏匿处", nome_en = "Hunter's Stashes",   conteudo = "DLC3",        palavras = { "CrateHunter" }, registro = "bau",
           referencia = "3 (Steam: Master of Survival)",
-          referencia_en = "3 (Steam: Master of Survival)" },
+          referencia_en = "3 (Steam: Master of Survival)",
+          referencia_zh = "3（Steam：Master of Survival）" },
         -- DLC 4 - Blood on Crystal
-        { nome = "Estatuetas / golfinho", nome_en = "Figurines / Dolphin",     conteudo = "DLC4",        palavras = { "PickableBoy_Collectable", "Pickble_Dolphin_DLC4" },
+        { nome = "Estatuetas / golfinho", nome_zh = "小雕像 / 海豚", nome_en = "Figurines / Dolphin",     conteudo = "DLC4",        palavras = { "PickableBoy_Collectable", "Pickble_Dolphin_DLC4" },
           referencia = "11 (Steam: Crystal Platinum) + golfinho secreto (Steam: Better Late Than Never)",
-          referencia_en = "11 (Steam: Crystal Platinum) + secret dolphin (Steam: Better Late Than Never)" },
+          referencia_en = "11 (Steam: Crystal Platinum) + secret dolphin (Steam: Better Late Than Never)",
+          referencia_zh = "11（Steam：Crystal Platinum） + 隐藏海豚（Steam：Better Late Than Never）" },
     },
 
     -- Categoria ativa ao carregar o jogo (indice na lista acima). 1 = Zunidores.

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RevelaZunidores — Atomic Heart Collectible Finder</title>
-  <meta name="description" content="Collectible finder for Atomic Heart (base game + DLCs) with ReShade overlay, teleport, and optional desktop menu." />
+  <meta name="description" content="Collectible finder for Atomic Heart (base game + DLCs) with a ReShade overlay, icons for each collectible, teleport and proximity sound." />
   <style>
     :root {
       --bg-base: #0b0d10;
@@ -573,7 +573,7 @@
       <h1>RevelaZunidores</h1>
 
       <p class="lead" data-lang="en">
-        Collectible finder for <strong>Atomic Heart</strong> (base game + DLCs). Shows where the collectibles of the current map are: Chirpers, talking corpses, Testing Ground crates, weapon blueprints, Limbo apples and coins, DLC4 statuettes, and more. English is the default language; Portuguese (Brazil) is built in.
+        Collectible finder for <strong>Atomic Heart</strong> (base game + DLCs). Shows where the collectibles of the current map are: Chirpers, talking corpses, Testing Ground crates, weapon blueprints, Limbo apples and coins, DLC4 statuettes, and more. English is the default language; Portuguese (Brazil) and Simplified Chinese are built in.
       </p>
       <p class="lead" data-lang="pt">
         Localizador de colecionáveis para <strong>Atomic Heart</strong> (jogo base + DLCs). Mostra onde estão os colecionáveis do mapa atual: Zunidores, cadáveres falantes, caixas de Polígonos, projetos de armas, maçãs e moedas do Limbo, estatuetas da DLC4 e muito mais.
@@ -587,8 +587,8 @@
 
         <a href="https://github.com/DavidRibeiroBR/RevelaZunidores/tags" target="_blank" rel="noopener noreferrer" class="btn btn-github">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-          <span data-lang="en">GitHub Tags & Source</span>
-          <span data-lang="pt">GitHub Tags & Código</span>
+          <span data-lang="en">GitHub Releases & Source</span>
+          <span data-lang="pt">GitHub Releases & Código</span>
         </a>
       </div>
       <span class="download-hint" data-lang="en">Ready-to-install <code>.zip</code> archives • Opens in a new tab</span>
@@ -613,8 +613,8 @@
             <tr>
               <td><code>RevelaZunidores/</code></td>
               <td>
-                <span data-lang="en">UE4SS Lua mod (<code>Scripts/</code>) and an optional desktop menu window (<code>menu/</code>, Python)</span>
-                <span data-lang="pt">Mod Lua para UE4SS (<code>Scripts/</code>) e janela de menu desktop opcional (<code>menu/</code>, Python)</span>
+                <span data-lang="en">UE4SS Lua mod (<code>Scripts/</code>)</span>
+                <span data-lang="pt">Mod Lua para UE4SS (<code>Scripts/</code>)</span>
               </td>
             </tr>
             <tr>
@@ -661,11 +661,8 @@
           </li>
           <li>
             <a href="https://reshade.me" target="_blank" rel="noopener noreferrer" class="inline-link">ReShade</a>
-            <span data-lang="en"> with add-on support (tested with <strong>6.8.0 Addon</strong>), for the overlay</span>
-            <span data-lang="pt"> com suporte a add-ons (testado com <strong>6.8.0 Addon</strong>), para o overlay</span>
-          </li>
-          <li>
-            <strong>Python 3</strong><span data-lang="en">, only for the optional menu window</span><span data-lang="pt">, apenas para a janela de menu opcional</span>
+            <span data-lang="en"> with add-on support (the <code>_Addon</code> installer; tested with <strong>6.8.0 and 6.9.1</strong>), for the overlay</span>
+            <span data-lang="pt"> com suporte a add-ons (o instalador <code>_Addon</code>; testado com <strong>6.8.0 e 6.9.1</strong>), para o overlay</span>
           </li>
         </ul>
       </section>
@@ -713,6 +710,27 @@
                 </td>
               </tr>
               <tr>
+                <td><kbd>F9</kbd></td>
+                <td>
+                  <span data-lang="en">Write details of the nearest item to <code>inspecao.txt</code></span>
+                  <span data-lang="pt">Gravar detalhes do item mais próximo em <code>inspecao.txt</code></span>
+                </td>
+              </tr>
+              <tr>
+                <td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd></td>
+                <td>
+                  <span data-lang="en">Show/hide the markers (can be changed in the ReShade panel)</span>
+                  <span data-lang="pt">Mostrar/ocultar os marcadores (pode mudar no painel do ReShade)</span>
+                </td>
+              </tr>
+              <tr>
+                <td><kbd>PrintScreen</kbd></td>
+                <td>
+                  <span data-lang="en">Save a screenshot to the Steam library</span>
+                  <span data-lang="pt">Salvar uma captura na biblioteca da Steam</span>
+                </td>
+              </tr>
+              <tr>
                 <td><kbd>Ctrl</kbd> + <kbd>R</kbd></td>
                 <td>
                   <span data-lang="en">Reload all mods (UE4SS)</span>
@@ -740,19 +758,17 @@
       </div>
 
       <ol class="step-list" data-lang="en">
-        <li>Install <strong>UE4SS</strong> in the game.</li>
-        <li>Copy <code>MemberVariableLayout.ini</code>, <code>UE4SS-settings.ini</code> and the <code>UE4SS_Signatures</code> folder into the UE4SS folder (next to <code>UE4SS.dll</code>). If you keep your own settings file, set <code>FExecVTableOffsetInLocalPlayer = 0x30</code>.</li>
-        <li>Copy the <code>RevelaZunidores</code> folder into UE4SS's <code>Mods/</code> folder and enable it (<code>mods.txt</code> or an <code>enabled.txt</code> file inside the mod folder).</li>
-        <li><strong>Optional:</strong> install ReShade (add-on version) for the game and copy <code>reshade_addon/RevelaZunidores.addon64</code> next to the game executable.</li>
-        <li><strong>Optional:</strong> open the menu with <code>RevelaZunidores/menu/Abrir menu.bat</code>.</li>
+        <li>Download <code>RevelaZunidores-1.0.3-com-UE4SS.zip</code> from <a href="https://github.com/DavidRibeiroBR/RevelaZunidores/releases" class="inline-link">Releases</a> (or <code>RevelaZunidores-1.0.3.zip</code> if you already have UE4SS 4.0.0).</li>
+        <li>Extract it into the game's <code>Win64</code> folder, replacing files when asked. The mod comes enabled.</li>
+        <li>Install <strong>ReShade</strong> for the on-screen icons. The installer name must end in <code>_Addon.exe</code>; the regular ReShade does not load this mod.</li>
+        <li><strong>Vortex:</strong> use the ZIP with UE4SS and the <a href="https://www.nexusmods.com/site/mods/1832" class="inline-link">Atomic Heart extension</a>. The mod-only ZIP is for manual installation.</li>
       </ol>
 
       <ol class="step-list" data-lang="pt">
-        <li>Instale o <strong>UE4SS</strong> no jogo.</li>
-        <li>Copie <code>MemberVariableLayout.ini</code>, <code>UE4SS-settings.ini</code> e a pasta <code>UE4SS_Signatures</code> para a pasta do UE4SS (ao lado de <code>UE4SS.dll</code>). Se mantiver seu próprio arquivo de configurações, defina <code>FExecVTableOffsetInLocalPlayer = 0x30</code>.</li>
-        <li>Copie a pasta <code>RevelaZunidores</code> para dentro de <code>Mods/</code> do UE4SS e ative o mod (via <code>mods.txt</code> ou criando um arquivo <code>enabled.txt</code> na pasta do mod).</li>
-        <li><strong>Opcional:</strong> instale o ReShade (versão com suporte a add-ons) para o jogo e copie <code>reshade_addon/RevelaZunidores.addon64</code> para a pasta do executável do jogo.</li>
-        <li><strong>Opcional:</strong> abra a janela de menu executando <code>RevelaZunidores/menu/Abrir menu.bat</code>.</li>
+        <li>Baixe <code>RevelaZunidores-1.0.3-com-UE4SS.zip</code> em <a href="https://github.com/DavidRibeiroBR/RevelaZunidores/releases" class="inline-link">Releases</a> (ou <code>RevelaZunidores-1.0.3.zip</code> se você já tem o UE4SS 4.0.0).</li>
+        <li>Extraia na pasta <code>Win64</code> do jogo e aceite substituir os arquivos. O mod já vem ativado.</li>
+        <li>Instale o <strong>ReShade</strong> para ver os ícones na tela. O nome do instalador precisa terminar em <code>_Addon.exe</code>; o ReShade comum não carrega este mod.</li>
+        <li><strong>Vortex:</strong> use o ZIP com UE4SS e a <a href="https://www.nexusmods.com/site/mods/1832" class="inline-link">extensão do Atomic Heart</a>. O ZIP só do mod é para instalação manual.</li>
       </ol>
     </section>
 
@@ -768,42 +784,21 @@
         </a>
       </p>
 
-      <!-- STEP 0 -->
-      <details class="guide-step">
-        <summary>
-          <strong data-lang="en">📥 STEP 0 — Downloads & Preparation</strong>
-          <strong data-lang="pt">📥 PASSO 0 — Downloads & Preparação</strong>
-        </summary>
-        <div class="guide-body">
-          <ol class="step-list" data-lang="en">
-            <li>Download and extract the <strong>RevelaZunidores</strong> mod ZIP from GitHub.</li>
-            <li>Download and extract the <strong>UE4SS</strong> ZIP from GitHub.</li>
-            <li>Install <strong>ReShade 6.8.0</strong> using the <strong>Full Add-on Support</strong> version. Run <code>ReShade_Setup_6.8.0_Addon.exe</code>, select <code>AtomicHeart-Win64-Shipping.exe</code>, and click <strong>Next</strong> until the installation is complete.</li>
-          </ol>
-          <ol class="step-list" data-lang="pt">
-            <li>Baixe e extraia o ZIP do mod <strong>RevelaZunidores</strong> no GitHub.</li>
-            <li>Baixe e extraia o ZIP do <strong>UE4SS</strong> no GitHub.</li>
-            <li>Instale o <strong>ReShade 6.8.0</strong> usando a versão <strong>Full Add-on Support</strong>. Execute <code>ReShade_Setup_6.8.0_Addon.exe</code>, selecione <code>AtomicHeart-Win64-Shipping.exe</code> e clique em <strong>Next</strong> até concluir a instalação.</li>
-          </ol>
-        </div>
-      </details>
-
       <!-- STEP 1 -->
       <details class="guide-step">
         <summary>
-          <strong data-lang="en">⚙️ STEP 1 — Installing UE4SS v4.0.0</strong>
-          <strong data-lang="pt">⚙️ PASSO 1 — Instalando o UE4SS v4.0.0</strong>
+          <strong data-lang="en">📥 STEP 1 — Mod + UE4SS</strong>
+          <strong data-lang="pt">📥 PASSO 1 — Mod + UE4SS</strong>
         </summary>
         <div class="guide-body">
           <ol class="step-list" data-lang="en">
-            <li>Open the extracted <code>UE4SS_v4.0.0</code> folder and copy all the files inside it.</li>
-            <li>Paste everything into the game's <code>Win64</code> folder:</li>
+            <li>Download <code>RevelaZunidores-1.0.3-com-UE4SS.zip</code>. If the game already has UE4SS 4.0.0, <code>RevelaZunidores-1.0.3.zip</code> is enough.</li>
+            <li>Open the ZIP and extract everything into the game's <code>Win64</code> folder. Choose <strong>Replace the files in the destination</strong>.</li>
           </ol>
           <ol class="step-list" data-lang="pt">
-            <li>Abra a pasta extraída <code>UE4SS_v4.0.0</code> e copie todos os arquivos dentro dela.</li>
-            <li>Cole tudo dentro da pasta <code>Win64</code> do jogo:</li>
+            <li>Baixe <code>RevelaZunidores-1.0.3-com-UE4SS.zip</code>. Se o jogo já tem o UE4SS 4.0.0, basta o <code>RevelaZunidores-1.0.3.zip</code>.</li>
+            <li>Abra o ZIP e extraia tudo na pasta <code>Win64</code> do jogo. Escolha <strong>Substituir os arquivos no destino</strong>.</li>
           </ol>
-
           <div class="path-banner">
             <code>Atomic Heart\AtomicHeart\Binaries\Win64</code>
             <button class="copy-btn" onclick="copyText('Atomic Heart\\AtomicHeart\\Binaries\\Win64', this)">Copy</button>
@@ -814,105 +809,18 @@
       <!-- STEP 2 -->
       <details class="guide-step">
         <summary>
-          <strong data-lang="en">🛠️ STEP 2 — Mod Setup (RevelaZunidores)</strong>
-          <strong data-lang="pt">🛠️ PASSO 2 — Configuração do Mod (RevelaZunidores)</strong>
-        </summary>
-        <div class="guide-body">
-          <h3 class="guide-sub" data-lang="en">📌 Part 1 — Configuration Files</h3>
-          <h3 class="guide-sub" data-lang="pt">📌 Parte 1 — Arquivos de Configuração</h3>
-
-          <ol class="step-list" data-lang="en">
-            <li>
-              Inside the extracted mod folder, copy the following files and folder:
-              <ul class="clean-list" style="margin-top: 0.45rem;">
-                <li><code>MemberVariableLayout.ini</code></li>
-                <li><code>UE4SS-settings.ini</code></li>
-                <li><code>UE4SS_Signatures</code> (folder)</li>
-              </ul>
-            </li>
-            <li>Navigate to the <code>ue4ss</code> folder inside your game directory:</li>
-          </ol>
-
-          <ol class="step-list" data-lang="pt">
-            <li>
-              Dentro da pasta extraída do mod, copie os seguintes arquivos e pasta:
-              <ul class="clean-list" style="margin-top: 0.45rem;">
-                <li><code>MemberVariableLayout.ini</code></li>
-                <li><code>UE4SS-settings.ini</code></li>
-                <li><code>UE4SS_Signatures</code> (pasta)</li>
-              </ul>
-            </li>
-            <li>Acesse a pasta <code>ue4ss</code> dentro do diretório do jogo:</li>
-          </ol>
-
-          <div class="path-banner">
-            <code>Atomic Heart\AtomicHeart\Binaries\Win64\ue4ss</code>
-            <button class="copy-btn" onclick="copyText('Atomic Heart\\AtomicHeart\\Binaries\\Win64\\ue4ss', this)">Copy</button>
-          </div>
-
-          <ol class="step-list" start="3" data-lang="en">
-            <li>Paste the copied files and folder into this directory.</li>
-            <li>Select <strong>Replace the files in the destination</strong> when prompted.</li>
-          </ol>
-          <ol class="step-list" start="3" data-lang="pt">
-            <li>Cole os arquivos e a pasta copiados nesse diretório.</li>
-            <li>Selecione <strong>Substituir os arquivos no destino</strong> quando solicitado.</li>
-          </ol>
-
-          <hr class="guide-divider">
-
-          <h3 class="guide-sub" data-lang="en">📌 Part 2 — Enabling the Mod</h3>
-          <h3 class="guide-sub" data-lang="pt">📌 Parte 2 — Ativando o Mod</h3>
-
-          <ol class="step-list" data-lang="en">
-            <li>Inside the extracted <code>RevelaZunidores-1.0.1</code> folder, locate and copy the <code>RevelaZunidores</code> folder.</li>
-            <li>Navigate to the UE4SS <code>Mods</code> folder:</li>
-          </ol>
-          <ol class="step-list" data-lang="pt">
-            <li>Dentro da pasta extraída <code>RevelaZunidores-1.0.1</code>, localize e copie a pasta <code>RevelaZunidores</code>.</li>
-            <li>Acesse a pasta <code>Mods</code> do UE4SS:</li>
-          </ol>
-
-          <div class="path-banner">
-            <code>Atomic Heart\AtomicHeart\Binaries\Win64\ue4ss\Mods</code>
-            <button class="copy-btn" onclick="copyText('Atomic Heart\\AtomicHeart\\Binaries\\Win64\\ue4ss\\Mods', this)">Copy</button>
-          </div>
-
-          <ol class="step-list" start="3" data-lang="en">
-            <li>Paste the <code>RevelaZunidores</code> folder inside.</li>
-            <li>Open the newly copied <code>RevelaZunidores</code> folder and create an empty file named <code>enabled.txt</code>.</li>
-          </ol>
-          <ol class="step-list" start="3" data-lang="pt">
-            <li>Cole a pasta <code>RevelaZunidores</code> dentro dela.</li>
-            <li>Abra a pasta <code>RevelaZunidores</code> recém-copiada e crie um arquivo vazio chamado <code>enabled.txt</code>.</li>
-          </ol>
-        </div>
-      </details>
-
-      <!-- STEP 3 -->
-      <details class="guide-step">
-        <summary>
-          <strong data-lang="en">🖥️ STEP 3 — On-Screen Icons (ReShade Add-on)</strong>
-          <strong data-lang="pt">🖥️ PASSO 3 — Ícones na Tela (Add-on do ReShade)</strong>
+          <strong data-lang="en">🖥️ STEP 2 — ReShade (on-screen icons)</strong>
+          <strong data-lang="pt">🖥️ PASSO 2 — ReShade (ícones na tela)</strong>
         </summary>
         <div class="guide-body">
           <ol class="step-list" data-lang="en">
-            <li>Go back to the extracted <code>RevelaZunidores-1.0.1</code> folder.</li>
-            <li>Open the <code>reshade_addon</code> folder.</li>
-            <li>Copy the <code>RevelaZunidores.addon64</code> file.</li>
-            <li>Paste it into the game's <code>Win64</code> folder:</li>
+            <li>Run the <strong>Full Add-on Support</strong> installer, whose name ends in <code>_Addon.exe</code> (tested with 6.8.0 and 6.9.1), and select <code>AtomicHeart-Win64-Shipping.exe</code>.</li>
+            <li>Click <strong>Next</strong> until it finishes. No extra effects are needed.</li>
           </ol>
           <ol class="step-list" data-lang="pt">
-            <li>Volte para a pasta extraída <code>RevelaZunidores-1.0.1</code>.</li>
-            <li>Abra a pasta <code>reshade_addon</code>.</li>
-            <li>Copie o arquivo <code>RevelaZunidores.addon64</code>.</li>
-            <li>Cole-o na pasta <code>Win64</code> do jogo:</li>
+            <li>Execute o instalador <strong>Full Add-on Support</strong>, com nome terminado em <code>_Addon.exe</code> (testado com 6.8.0 e 6.9.1), e selecione <code>AtomicHeart-Win64-Shipping.exe</code>.</li>
+            <li>Clique em <strong>Next</strong> até concluir. Não é preciso instalar efeitos extras.</li>
           </ol>
-
-          <div class="path-banner">
-            <code>Atomic Heart\AtomicHeart\Binaries\Win64</code>
-            <button class="copy-btn" onclick="copyText('Atomic Heart\\AtomicHeart\\Binaries\\Win64', this)">Copy</button>
-          </div>
         </div>
       </details>
 
@@ -928,17 +836,17 @@
 
           <ul class="clean-list" data-lang="en">
             <li>UE4SS was installed in the correct directory.</li>
-            <li>The configuration files were replaced correctly.</li>
+            <li>The files were replaced when extracting the ZIP.</li>
             <li>The <code>RevelaZunidores</code> folder is inside <code>ue4ss\Mods</code>.</li>
-            <li>The <code>enabled.txt</code> file was created correctly.</li>
+            <li>If the ReShade panel opens but RevelaZunidores is not in the Add-ons tab, you installed the regular ReShade. Run the <code>_Addon.exe</code> installer over it.</li>
             <li>The ReShade add-on was copied into the game's <code>Win64</code> folder.</li>
           </ul>
 
           <ul class="clean-list" data-lang="pt">
             <li>O UE4SS foi instalado no diretório correto.</li>
-            <li>Os arquivos de configuração foram substituídos corretamente.</li>
+            <li>Os arquivos foram substituídos ao extrair o ZIP.</li>
             <li>A pasta <code>RevelaZunidores</code> está dentro de <code>ue4ss\Mods</code>.</li>
-            <li>O arquivo <code>enabled.txt</code> foi criado corretamente.</li>
+            <li>Se o painel do ReShade abre, mas o RevelaZunidores não aparece na aba Complementos, você instalou o ReShade comum. Rode o instalador <code>_Addon.exe</code> por cima.</li>
             <li>O add-on do ReShade foi copiado para a pasta <code>Win64</code> do jogo.</li>
           </ul>
         </div>
@@ -955,7 +863,7 @@
 
         <ul class="clean-list">
           <li>
-            <code>IDIOMA = "en"</code> <span data-lang="en">(default) or</span><span data-lang="pt">(padrão) ou</span> <code>"pt-BR"</code>.
+            <code>IDIOMA = "en"</code> <span data-lang="en">(default),</span><span data-lang="pt">(padrão),</span> <code>"pt-BR"</code> <span data-lang="en">or</span><span data-lang="pt">ou</span> <code>"zh-CN"</code>.
           </li>
           <li>
             <code>DISTANCIA_PADRAO_M</code>:
@@ -967,18 +875,22 @@
             <span data-lang="pt">Categorias, palavras-chave de classes e contagens de referência.</span>
           </li>
         </ul>
-        <p data-lang="en">Distance and language can also be changed live in the menu window and in the ReShade overlay.</p>
-        <p data-lang="pt">A distância e o idioma também podem ser alterados ao vivo na janela de menu ou diretamente no overlay do ReShade.</p>
+        <p data-lang="en"><strong>Chinese font:</strong> if the ReShade panel offers the Windows Chinese font, click it and restart the game. It changes the font of the whole ReShade panel. To go back, choose another language and clear Settings &gt; Overlay &amp; Styling &gt; Global font.</p>
+        <p data-lang="pt"><strong>Fonte chinesa:</strong> se o painel do ReShade oferecer a fonte chinesa do Windows, clique nela e reinicie o jogo. Ela muda a fonte de todo o painel do ReShade. Para voltar, escolha outro idioma e limpe Settings &gt; Overlay &amp; Styling &gt; Global font.</p>
+        <p data-lang="en"><strong>Known limitation:</strong> icons are drawn on top of the screen by ReShade, so distant ones may shift slightly when you turn quickly. Use Camera sync in the panel for fine tuning.</p>
+        <p data-lang="pt"><strong>Limitação conhecida:</strong> os ícones são desenhados sobre a tela pelo ReShade, então os distantes podem se deslocar um pouco quando você gira rápido. Use a Sincronia da câmera no painel para ajustar.</p>
+        <p data-lang="en">Distance and language can also be changed live in the ReShade overlay.</p>
+        <p data-lang="pt">A distância e o idioma também podem ser alterados ao vivo no overlay do ReShade.</p>
       </section>
 
       <section class="card" id="build">
         <h2 data-lang="en">Building & Third-party</h2>
         <h2 data-lang="pt">Compilação & Terceiros</h2>
         <p data-lang="en">
-          <strong>Building the ReShade add-on:</strong> Needs Visual Studio 2022 Build Tools with C++. Run <code>reshade_addon/compilar.bat</code>. Tests: <code>reshade_addon/teste/testar.bat</code>.
+          <strong>Building the ReShade add-on:</strong> Needs Visual Studio 2022 Build Tools with C++. Run <code>reshade_addon/compilar.bat</code>.
         </p>
         <p data-lang="pt">
-          <strong>Compilando o add-on do ReShade:</strong> Requer Visual Studio 2022 Build Tools com C++. Execute <code>reshade_addon/compilar.bat</code>. Testes: <code>reshade_addon/teste/testar.bat</code>.
+          <strong>Compilando o add-on do ReShade:</strong> Requer Visual Studio 2022 Build Tools com C++. Execute <code>reshade_addon/compilar.bat</code>.
         </p>
         <p data-lang="en">
           <strong>Third-party files:</strong> <code>reshade_addon/sdk/</code> contains headers from the <a href="https://github.com/crosire/reshade" target="_blank" rel="noopener noreferrer" class="inline-link">ReShade SDK</a> (BSD 3-Clause) and <a href="https://github.com/ocornut/imgui" target="_blank" rel="noopener noreferrer" class="inline-link">Dear ImGui</a> (MIT), under their own licenses.
@@ -992,6 +904,56 @@
     <!-- Changelog -->
     <section class="card" id="changelog">
       <h2>Changelog</h2>
+
+      <div class="version-block">
+        <div class="version-header">
+          <span class="version-pill">v1.0.3</span>
+        </div>
+        <ul class="clean-list" data-lang="en">
+          <li><strong>New icons:</strong> each collectible type has its own icon and color. The old diamonds are still available in the ReShade panel.</li>
+          <li><strong>Teleport in the ReShade panel:</strong> a list of the nearest items with distance and direction, a Teleport button for each one, and buttons to go back or return to the original position. Far away areas may not be loaded: you can fall into the void or the game can crash, so save first.</li>
+          <li><strong>Proximity sound:</strong> an optional soft note that speeds up as you approach the nearest missing item (ReShade panel, off by default).</li>
+          <li><strong>Simplified Chinese:</strong> ReShade panel and mod messages, using the game's official terms.</li>
+          <li><strong>New Game+:</strong> Chirpers, talking corpses and animals, blueprints and opened chests you already obtained are no longer marked.</li>
+          <li><strong>Desktop window no longer in the ZIPs:</strong> the ReShade panel now has the item list, teleport and proximity sound, so Python is not needed.</li>
+          <li><strong>Pears (Limbo) removed:</strong> the game has no collectible pear. Settings of the other categories are kept.</li>
+          <li><strong>See what you already collected:</strong> an option in the ReShade panel (off by default) shows those items in gray, so you can find their original spots in New Game+.</li>
+          <li><strong>Talking corpses:</strong> the neuropolymer corpses of DLC4 are no longer marked as talking corpses.</li>
+          <li><strong>Markers follow the camera:</strong> icons no longer lag behind when you turn.</li>
+          <li><strong>No more flicker:</strong> the overlay no longer disappears for a single frame while the mod updates its data.</li>
+          <li><strong>Stability:</strong> two UE4SS hooks the mod does not use are now off. If you use Blueprint mods (LogicMods), set <code>HookProcessInternal</code> and <code>HookProcessLocalScriptFunction</code> back to <code>1</code>.</li>
+          <li><strong>Screenshots:</strong> PrintScreen saves to the Steam library instead of the game's <code>Win64</code> folder.</li>
+          <li><strong>Shortcuts:</strong> Ctrl+Shift+I (ReShade panel) and F5–F9 (<code>config.lua</code>) can be changed or turned off.</li>
+          <li><strong>Easier installation:</strong> extract one ZIP into <code>Win64</code>; there is a version that includes UE4SS.</li>
+        </ul>
+        <ul class="clean-list" data-lang="pt">
+          <li><strong>Novos ícones:</strong> cada tipo de coletável tem seu próprio ícone e sua cor. Os losangos antigos continuam disponíveis no painel do ReShade.</li>
+          <li><strong>Teleporte no painel do ReShade:</strong> lista dos itens mais próximos com distância e direção, um botão Teleportar em cada um e botões para voltar ou retornar à posição original. Áreas distantes podem não estar carregadas: você pode cair no vazio ou o jogo pode travar, então salve antes.</li>
+          <li><strong>Som de proximidade:</strong> uma nota suave e opcional que acelera conforme você se aproxima do item que falta mais perto (painel do ReShade, desligada por padrão).</li>
+          <li><strong>Chinês simplificado:</strong> painel do ReShade e mensagens do mod, com os termos oficiais do jogo.</li>
+          <li><strong>Novo Jogo+:</strong> zunidores, corpos e animais falantes, projetos e baús que você já obteve não são mais marcados.</li>
+          <li><strong>Janela separada fora dos ZIPs:</strong> o painel do ReShade agora tem a lista de itens, o teleporte e o som de proximidade, então o Python não é necessário.</li>
+          <li><strong>Peras (Limbo) removidas:</strong> não existe pera coletável no jogo. Os ajustes das outras categorias continuam iguais.</li>
+          <li><strong>Ver o que você já coletou:</strong> uma opção no painel do ReShade (desmarcada por padrão) mostra esses itens em cinza, para achar onde ficavam no Novo Jogo+.</li>
+          <li><strong>Corpos falantes:</strong> os corpos neuropoliméricos da DLC4 não são mais marcados como corpos falantes.</li>
+          <li><strong>Marcadores acompanham a câmera:</strong> os ícones não atrasam mais quando a visão gira.</li>
+          <li><strong>Sem piscar:</strong> os ícones não somem mais por um quadro enquanto o mod atualiza os dados.</li>
+          <li><strong>Estabilidade:</strong> dois ganchos do UE4SS que o mod não usa agora vêm desligados. Se você usa mods de Blueprint (LogicMods), volte <code>HookProcessInternal</code> e <code>HookProcessLocalScriptFunction</code> para <code>1</code>.</li>
+          <li><strong>Capturas de tela:</strong> o PrintScreen salva na biblioteca da Steam, e não na pasta <code>Win64</code> do jogo.</li>
+          <li><strong>Atalhos:</strong> o Ctrl+Shift+I (painel do ReShade) e as teclas F5 a F9 (<code>config.lua</code>) podem ser trocados ou desligados.</li>
+          <li><strong>Instalação mais fácil:</strong> basta extrair um ZIP na <code>Win64</code>; há uma versão que já inclui o UE4SS.</li>
+        </ul>
+      </div>
+
+      <div class="version-block">
+        <div class="version-header">
+          <span class="version-pill">v1.0.2</span>
+        </div>
+        <ul class="clean-list">
+          <li data-lang="en">Removed development files from the package. No functionality changes.</li>
+          <li data-lang="pt">Remoção de arquivos de desenvolvimento do pacote. Sem mudanças no funcionamento.</li>
+        </ul>
+      </div>
 
       <div class="version-block">
         <div class="version-header">
