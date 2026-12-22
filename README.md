@@ -17,6 +17,8 @@
 
 > **💡 Tip:** Visit the **[Interactive Project Page](https://davidribeirobr.github.io/RevelaZunidores/)** for installation guides, keybinds, changelog, and instant **EN / PT-BR** language switching.
 
+> **📥 To install the mod, download a ZIP from [Releases](https://github.com/DavidRibeiroBR/RevelaZunidores/releases/latest).** The green **Code > Download ZIP** button only gives you the source code, which does not work if extracted into the game.
+
 ---
 
 Collectible finder for **Atomic Heart** (base game + DLCs). It displays the locations of collectibles on the current map, including Chirpers, talking corpses, Testing Ground crates, weapon blueprints, Limbo apples and coins, DLC4 statuettes, and more.
@@ -33,9 +35,9 @@ Each collectible has its own icon and color:
 |---|---|
 | `RevelaZunidores/` | UE4SS Lua mod (`Scripts/`) |
 | `reshade_addon/` | ReShade add-on (`RevelaZunidores.addon64`) for the in-game overlay, including its C++ source |
-| `MemberVariableLayout.ini` | UE4SS member layout for Atomic Heart's modified UE 4.27 |
-| `UE4SS_Signatures/` | Signature overrides for UE4SS (ConsoleManager, StaticConstructObject) |
-| `UE4SS-settings.ini` | UE4SS configuration for Atomic Heart (`FExecVTableOffsetInLocalPlayer = 0x30`, hot reload and console settings) |
+| `ue4ss/MemberVariableLayout.ini` | UE4SS member layout for Atomic Heart's modified UE 4.27 |
+| `ue4ss/UE4SS_Signatures/` | Signature overrides for UE4SS (ConsoleManager, StaticConstructObject) |
+| `ue4ss/UE4SS-settings.ini` | UE4SS configuration for Atomic Heart (`FExecVTableOffsetInLocalPlayer = 0x30`, hot reload and console settings) |
 
 ## Requirements
 
