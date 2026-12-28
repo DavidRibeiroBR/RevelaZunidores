@@ -46,6 +46,7 @@ inline const char *texto_zh(const char *en)
         { "Display distance (drag to the far left = follow the mod; 0 = no limit):", "显示距离（拖到最左 = 跟随模组；0 = 无限制）：" },
         { "All: from mod###r0", "全部：跟随模组###r0" },
         { "No limit###r5", "无限制###r5" },
+        { "Performance: long distances or \"No limit\" show many icons at once and can make the game heavier.", "性能提示：距离过远或选择“无限制”会同时显示大量图标，可能增加游戏负担。" },
         { "ahead", "前方" },
         { "behind", "后方" },
         { "ahead right", "右前方" },

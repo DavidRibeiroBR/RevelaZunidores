@@ -7,6 +7,9 @@
 -- Nomes CONFIRMADOS no save da campanha (11.sav, descomprimido em 14/11/2026):
 --   Zunidores/Chirpers ... BP_Pickupable_AudioDiary  (tags AudioDiary.<Zona>.Schebetar.N)
 --   Corpos falantes ...... BP_CorpseDialog
+--                          VavilovDeadMan1 a 5, ToiletDeadman e PolymerizedDeadman usam a mesma classe,
+--                          mas sao cenario ("ignorar_nomes"): nunca tem dialogo nem a marca Scan nos saves,
+--                          e sem eles a contagem bate com os guias (Vavilov 9, Pavlov 6)
 --   Baus dos Campos ...... BP_LootBox_Crate / CrateSilver / CrateGold nos mapas Indoor/Polygons
 --   Projetos ............. BP_Pickable_<Arma>_Recipe (pasta RecipesTubus)
 --   Macas de Limbo ....... BP_Collectable_Limbo_Apple
@@ -58,7 +61,7 @@ return {
           referencia = "Base 73 (Steam: Burning Ears) | DLC1 10, DLC3 17, DLC4 16 ou 17 (guias)",
           referencia_en = "Base 73 (Steam: Burning Ears) | DLC1 10, DLC3 17, DLC4 16 or 17 (guides)",
           referencia_zh = "本体 73（Steam：Burning Ears） | DLC1 10，DLC3 17，DLC4 16 或 17（攻略）" },
-        { nome = "Corpos falantes", nome_zh = "会说话的尸体", nome_en = "Talking Dead",           conteudo = "Base + DLC3", palavras = { "CorpseDialog" }, registro = "dialogo",
+        { nome = "Corpos falantes", nome_zh = "会说话的尸体", nome_en = "Talking Dead",           conteudo = "Base + DLC3", palavras = { "CorpseDialog" }, ignorar_nomes = { "VavilovDeadMan", "ToiletDeadman", "PolymerizedDeadman" }, registro = "dialogo",
           referencia = "Base 46 (Steam: The Necromancer) | DLC3 10 (guias)",
           referencia_en = "Base 46 (Steam: The Necromancer) | DLC3 10 (guides)",
           referencia_zh = "本体 46（Steam：The Necromancer） | DLC3 10（攻略）" },
@@ -129,8 +132,9 @@ return {
         ATIVO = true,
         -- A cada quantos ms o mod grava estado.json (posicao do jogador e distancias)
         INTERVALO_MS = 500,
-        -- A cada quantos ms o mod rele a posicao dos itens das classes ja conhecidas
-        INTERVALO_ITENS_MS = 3000,
+        -- A cada quantos ms o mod rele os itens das classes ja conhecidas (os coletados saem da lista aqui).
+        -- Classes sem nenhum item a pegar em 60 m sao relidas a cada 3 s, para pesar menos.
+        INTERVALO_ITENS_MS = 1000,
         -- A cada quantos ms o mod varre TODOS os atores para descobrir classes novas
         -- (e a operacao mais pesada; tambem roda ao trocar de mapa e no botao "Atualizar busca")
         INTERVALO_DESCOBERTA_MS = 60000,
@@ -139,7 +143,7 @@ return {
         -- ate o numero de atores estabilizar (ou DESCOBERTA_RAPIDA_MAX_MS passar)
         INTERVALO_DESCOBERTA_RAPIDA_MS = 3000,
         DESCOBERTA_RAPIDA_MAX_MS = 45000,
-        -- A cada quantos ms o mod grava camera.json (usado pela camada sobre o jogo)
+        -- A cada quantos ms o mod grava camera.json (usado pela camada sobre o jogo); parada, a cada ~250 ms
         CAMERA_MS = 50,
         -- Quantos itens por categoria (os mais proximos) vao para estado.json.
         -- O Limbo tem milhares de macas; gravar todas a cada 0,5 s pesa no jogo.

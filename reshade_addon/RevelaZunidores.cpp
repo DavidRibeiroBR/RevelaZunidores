@@ -22,11 +22,12 @@
 #include "textos_zh.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -37,36 +38,17 @@ extern "C" __declspec(dllexport) const char *DESCRIPTION =
 namespace
 {
 // ---------------------------------------------------------------------------
-// JSON minimo (so o necessario para estado.json/camera.json)
+// JSON minimo (so o necessario para estado.json/camera.json): le direto para as estruturas,
+// sem montar uma arvore. O estado passa de 300 KB e e lido no quadro em que muda.
 // ---------------------------------------------------------------------------
-struct Valor
-{
-    enum Tipo { Nulo, Bool, Num, Txt, Lista, Obj } t = Nulo;
-    bool b = false;
-    double n = 0;
-    std::string s;
-    std::vector<Valor> a;
-    std::vector<std::pair<std::string, Valor>> o;
-
-    const Valor *campo(const char *k) const
-    {
-        if (t != Obj) return nullptr;
-        for (const auto &p : o)
-            if (p.first == k) return &p.second;
-        return nullptr;
-    }
-    double num(const char *k, double d = 0) const { const Valor *v = campo(k); return v && v->t == Num ? v->n : d; }
-    bool boo(const char *k, bool d = false) const { const Valor *v = campo(k); return v && v->t == Bool ? v->b : d; }
-    std::string txt(const char *k) const { const Valor *v = campo(k); return v && v->t == Txt ? v->s : std::string(); }
-};
-
 struct Leitor
 {
     const char *p, *e;
     bool ok = true;
 
     void ws() { while (p < e && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) ++p; }
-    bool pega(char c) { ws(); if (p < e && *p == c) { ++p; return true; } return false; }
+    bool eh(char c) { ws(); return p < e && *p == c; }
+    bool pega(char c) { if (!eh(c)) return false; ++p; return true; }
 
     static void utf8(std::string &out, unsigned cp)
     {
@@ -75,88 +57,126 @@ struct Leitor
         else { out += char(0xE0 | (cp >> 12)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
     }
 
-    std::string texto()
+    // pula o conteudo de um texto e a aspa final; devolve o trecho cru
+    std::string_view cru()
     {
-        std::string r;
-        if (!pega('"')) { ok = false; return r; }
-        while (p < e && *p != '"')
+        const char *i = p;
+        while (p < e && *p != '"') p += *p == '\\' && p + 1 < e ? 2 : 1;
+        if (p >= e) { ok = false; return {}; }
+        return { i, size_t(p++ - i) };
+    }
+    void txt(std::string &r)
+    {
+        r.clear();
+        if (!pega('"')) return pular(); // outro tipo: fica vazio
+        const std::string_view t = cru();
+        if (t.find('\\') == t.npos) { r = t; return; }
+        for (size_t i = 0; i < t.size(); ++i)
         {
-            if (*p == '\\' && p + 1 < e)
+            if (t[i] != '\\' || i + 1 >= t.size()) { r += t[i]; continue; }
+            switch (t[++i])
             {
-                ++p;
-                switch (*p)
-                {
-                case 'n': r += '\n'; break;
-                case 't': r += '\t'; break;
-                case 'r': r += '\r'; break;
-                case 'b': r += '\b'; break;
-                case 'f': r += '\f'; break;
-                case 'u':
-                    if (p + 4 < e) { utf8(r, unsigned(strtoul(std::string(p + 1, p + 5).c_str(), nullptr, 16))); p += 4; }
-                    break;
-                default: r += *p; break;
-                }
-                ++p;
+            case 'n': r += '\n'; break;
+            case 't': r += '\t'; break;
+            case 'r': r += '\r'; break;
+            case 'b': r += '\b'; break;
+            case 'f': r += '\f'; break;
+            case 'u':
+                if (i + 4 < t.size()) { unsigned cp = 0; std::from_chars(t.data() + i + 1, t.data() + i + 5, cp, 16); utf8(r, cp); i += 4; }
+                break;
+            default: r += t[i]; break;
             }
-            else r += *p++;
         }
-        if (p < e) ++p; else ok = false;
-        return r;
+    }
+    double num(double d = 0)
+    {
+        ws();
+        // caso comum ("-1234.5"): com ate 15 digitos o inteiro e a potencia de 10 sao exatos, e a
+        // divisao da o mesmo resultado que o from_chars, varias vezes mais rapido
+        static const double P10[] = { 1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15 };
+        const char *q = p;
+        const bool neg = q < e && *q == '-';
+        if (neg) ++q;
+        long long m = 0;
+        int dig = 0, casas = 0;
+        for (; q < e && *q >= '0' && *q <= '9' && dig < 16; ++q, ++dig) m = m * 10 + (*q - '0');
+        if (dig && q + 1 < e && *q == '.' && q[1] >= '0' && q[1] <= '9')
+            for (++q; q < e && *q >= '0' && *q <= '9' && dig < 16; ++q, ++dig, ++casas) m = m * 10 + (*q - '0');
+        if (dig && dig < 16 && !(q < e && (*q == '.' || *q == 'e' || *q == 'E'))) { p = q; return (neg ? -1 : 1) * (double(m) / P10[casas]); }
+        double v = 0;
+        const auto r = std::from_chars(p, e, v);
+        if (r.ec != std::errc()) { pular(); return d; }
+        p = r.ptr;
+        return v;
+    }
+    int inteiro(int d = 0) { const double v = num(d); return std::abs(v) < 1e9 ? int(v) : d; } // NaN e exageros: o padrao
+    bool boo()
+    {
+        ws();
+        const bool v = e - p >= 4 && !strncmp(p, "true", 4);
+        pular();
+        return v;
     }
 
-    Valor valor(int prof = 0)
+    // "campo" recebe a chave e precisa consumir o valor
+    template <class F> void objeto(F campo)
     {
-        Valor v;
+        if (!pega('{')) return pular(); // outro tipo: ignora
+        if (pega('}')) return;
+        do
+        {
+            if (!pega('"')) { ok = false; return; }
+            const std::string_view k = cru();
+            if (!pega(':')) { ok = false; return; }
+            campo(k);
+        } while (ok && pega(','));
+        if (!pega('}')) ok = false;
+    }
+    template <class F> void lista(F elemento)
+    {
+        if (!pega('[')) return pular();
+        if (pega(']')) return;
+        do elemento(); while (ok && pega(','));
+        if (!pega(']')) ok = false;
+    }
+    void pular(int prof = 0)
+    {
         ws();
-        if (p >= e || prof > 32) { ok = false; return v; }
-        if (*p == '{')
-        {
-            ++p; v.t = Valor::Obj;
-            if (pega('}')) return v;
-            do { std::string k = texto(); if (!pega(':')) { ok = false; return v; } v.o.emplace_back(std::move(k), valor(prof + 1)); } while (ok && pega(','));
-            if (!pega('}')) ok = false;
-        }
-        else if (*p == '[')
-        {
-            ++p; v.t = Valor::Lista;
-            if (pega(']')) return v;
-            do v.a.push_back(valor(prof + 1)); while (ok && pega(','));
-            if (!pega(']')) ok = false;
-        }
-        else if (*p == '"') { v.t = Valor::Txt; v.s = texto(); }
-        else if (e - p >= 4 && !strncmp(p, "true", 4)) { v.t = Valor::Bool; v.b = true; p += 4; }
-        else if (e - p >= 5 && !strncmp(p, "false", 5)) { v.t = Valor::Bool; p += 5; }
-        else if (e - p >= 4 && !strncmp(p, "null", 4)) { p += 4; }
+        if (p >= e || prof > 32) { ok = false; return; }
+        if (*p == '{') objeto([&](std::string_view) { pular(prof + 1); });
+        else if (*p == '[') lista([&] { pular(prof + 1); });
+        else if (*p == '"') { ++p; cru(); }
         else
         {
-            char *fim = nullptr;
-            v.t = Valor::Num; v.n = strtod(p, &fim);
-            if (fim == p) ok = false; else p = fim;
+            const char *i = p;
+            while (p < e && *p > ' ' && *p != ',' && *p != '}' && *p != ']' && *p != ':' && *p != '"') ++p; // numero, true, false, null
+            if (p == i) ok = false;
         }
-        return v;
     }
 };
 
-bool ler_json(const std::wstring &caminho, Valor &saida, FILETIME &mtime_visto)
+// le o arquivo se ele mudou desde "visto"; "data" e a data do que foi lido
+bool ler_arquivo(const std::wstring &caminho, std::string &dados, const FILETIME &visto, FILETIME &data)
 {
     WIN32_FILE_ATTRIBUTE_DATA at;
     if (!GetFileAttributesExW(caminho.c_str(), GetFileExInfoStandard, &at)) return false;
-    if (CompareFileTime(&at.ftLastWriteTime, &mtime_visto) == 0) return false; // sem mudanca
+    if (CompareFileTime(&at.ftLastWriteTime, &visto) == 0) return false; // sem mudanca
     // compartilha leitura/escrita/exclusao para nao travar o os.remove/os.rename do Lua
     HANDLE h = CreateFileW(caminho.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
-    std::string dados;
-    char buf[65536];
+    LARGE_INTEGER tam{};
     DWORD lidos = 0;
-    while (ReadFile(h, buf, sizeof(buf), &lidos, nullptr) && lidos > 0) dados.append(buf, lidos);
+    bool ok = GetFileSizeEx(h, &tam) && tam.QuadPart > 0 && tam.QuadPart < (64 << 20);
+    if (ok)
+    {
+        try { dados.resize(size_t(tam.QuadPart)); } catch (...) { CloseHandle(h); throw; }
+        ok = ReadFile(h, dados.data(), DWORD(dados.size()), &lidos, nullptr) && lidos > 0;
+        dados.resize(lidos);
+    }
     CloseHandle(h);
-    Leitor l{ dados.data(), dados.data() + dados.size() };
-    Valor v = l.valor();
-    if (!l.ok || v.t != Valor::Obj) return false;
-    saida = std::move(v);
-    mtime_visto = at.ftLastWriteTime;
-    return true;
+    data = at.ftLastWriteTime;
+    return ok;
 }
 
 // segundos desde uma data de modificacao
@@ -174,6 +194,14 @@ double idade_data(const FILETIME &data)
 // ---------------------------------------------------------------------------
 struct Item { std::string nome; double x, y, z; bool oculto; bool coletado = false; };
 struct Categoria { int i; std::string nome; std::string conteudo; int total; double dist; std::vector<Item> itens; std::string nome_en, nome_pt, nome_zh; std::vector<Item> coletados; };
+
+const char *const NOMES_CAMERA[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
+struct Camera
+{
+    double v[7] = { 0, 0, 0, 0, 0, 0, 90 }; // na ordem de NOMES_CAMERA
+    unsigned long long cm = 0;              // endereco do PlayerCameraManager (0 = nao informado)
+    bool valida = false;
+};
 
 struct Config
 {
@@ -205,11 +233,12 @@ struct Config
 } cfg;
 
 std::wstring pasta_mod, arq_camera, arq_estado, arq_sinal, arq_comandos;
-Valor camera, estado;
+Camera camera;
 FILETIME mt_camera{}, mt_estado{};
 std::vector<Categoria> categorias;
 int categoria_atual = 1;
 std::string idioma_mod = "en";
+bool pode_voltar = false, pode_origem = false; // teleporte: informado pelo mod (vale tambem para o F8 e a janela)
 
 // idioma da interface: ingles por padrao, portugues se escolhido (ou se o mod estiver em pt-BR)
 bool em_pt() { return cfg.idioma == 2 || (cfg.idioma == 0 && idioma_mod == "pt-BR"); }
@@ -302,6 +331,7 @@ void carregar_config()
     char bufd[1024]; size_t tamd = sizeof(bufd) - 1;
     if (reshade::get_config_value(nullptr, "RevelaZunidores", "Distancias", bufd, &tamd)) { bufd[std::min(tamd, sizeof(bufd) - 1)] = 0; cfg.distancias = bufd; }
     get_config_value(nullptr, "RevelaZunidores", "Escala", cfg.escala);
+    if (!std::isfinite(cfg.escala)) cfg.escala = 1.f;
     get_config_value(nullptr, "RevelaZunidores", "Atalho", cfg.atalho);
     if (cfg.atalho < 0 || cfg.atalho > 255) cfg.atalho = 'I';
     get_config_value(nullptr, "RevelaZunidores", "AtalhoCtrl", cfg.atalho_ctrl);
@@ -550,24 +580,21 @@ struct CameraViva
         SIZE_T lidos = 0; // falha sem derrubar o jogo se o endereco nao valer mais
         return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(ender), dst, n, &lidos) && lidos == n;
     }
-    static bool igual(const float *f, const Valor &d)
+    static bool igual(const float *f, const Camera &d)
     {
-        static const char *const K[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
         for (int i = 0; i < 7; ++i)
-            if (!std::isfinite(f[i]) || std::abs(double(f[i]) - d.num(K[i])) > (i < 3 ? 0.12 : 0.002)) return false;
+            if (!std::isfinite(f[i]) || std::abs(double(f[i]) - d.v[i]) > (i < 3 ? 0.12 : 0.002)) return false;
         return true;
     }
     // chamado a cada camera.json novo
-    void calibrar(const Valor &d)
+    void calibrar(const Camera &d)
     {
-        const unsigned long long b = static_cast<unsigned long long>(std::max(0.0, d.num("cm")));
-        if (b != base) { base = b; desloc = 0; amostras = 0; hist.a.clear(); }
+        if (d.cm != base) { base = d.cm; desloc = 0; amostras = 0; hist.a.clear(); }
         if (!base) return;
         // camera parada ha dois arquivos e a memoria diz outra coisa: era uma copia que o jogo
         // deixou de atualizar; procura de novo
         const bool parada = igual(ultimo, d);
-        static const char *const K[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
-        for (int i = 0; i < 7; ++i) ultimo[i] = float(d.num(K[i]));
+        for (int i = 0; i < 7; ++i) ultimo[i] = float(d.v[i]);
         float f[7];
         if (desloc && parada && (!ler(base + desloc, f, sizeof(f)) || !igual(f, d)))
         {
@@ -575,7 +602,7 @@ struct CameraViva
         }
         else if (parada) divergencias = 0;
         if (desloc && amostras >= 400) return; // enquanto nao achar, continua procurando
-        if (std::abs(d.num("x")) + std::abs(d.num("y")) + std::abs(d.num("z")) < 1) return; // camera na origem: ambiguo
+        if (std::abs(d.v[0]) + std::abs(d.v[1]) + std::abs(d.v[2]) < 1) return; // camera na origem: ambiguo
         ++amostras;
         // a copia atual da camera vem antes da copia do quadro anterior: fica o menor deslocamento
         static float mem[TAM / 4];
@@ -587,20 +614,17 @@ struct CameraViva
             if (igual(mem + i, d)) { desloc = i * 4; break; }
     }
     // troca a camera do arquivo pela da memoria, se ela for plausivel
-    bool aplicar(Valor &d, double t = 0, double atraso = 0)
+    bool aplicar(Camera &d, double t = 0, double atraso = 0)
     {
         float f[7];
         if (!base || !desloc || !ler(base + desloc, f, sizeof(f))) return false;
         for (float v : f) if (!std::isfinite(v)) return false;
         if (f[6] < 5 || f[6] > 170 || std::abs(f[3]) > 360 || std::abs(f[4]) > 720 || std::abs(f[5]) > 360) return false;
-        const double dx = f[0] - d.num("x"), dy = f[1] - d.num("y"), dz = f[2] - d.num("z");
+        const double dx = f[0] - d.v[0], dy = f[1] - d.v[1], dz = f[2] - d.v[2];
         if (dx * dx + dy * dy + dz * dz > 1500.0 * 1500.0) return false; // 15 m em 50 ms: nao e a camera
         hist.incluir(t, f);
         hist.em(atraso, f);
-        static const char *const K[7] = { "x", "y", "z", "pitch", "yaw", "roll", "fov" };
-        for (auto &c : d.o)
-            for (int i = 0; i < 7; ++i)
-                if (c.first == K[i]) c.second.n = f[i];
+        std::copy(f, f + 7, d.v);
         return true;
     }
 } camera_viva;
@@ -609,36 +633,125 @@ bool usando_camera_viva = false;
 // O mod apaga e recria camera.json 20 vezes por segundo. Olhar se o arquivo existe a cada quadro
 // fazia tudo sumir por um quadro (piscar) quando a consulta caia entre apagar e recriar.
 // Por isso vale a data da ultima leitura boa: some so se o mod parar de gravar por 2 s.
-double idade_camera() { return camera.t == Valor::Obj ? idade_data(mt_camera) : 1e9; }
+double idade_camera() { return camera.valida ? idade_data(mt_camera) : 1e9; }
 bool camera_recente() { return idade_camera() <= 2.0; }
 
-void atualizar_dados()
+bool interpretar_camera(const std::string &dados, Camera &saida)
 {
-    if (ler_json(arq_camera, camera, mt_camera)) camera_viva.calibrar(camera);
-    if (ler_json(arq_estado, estado, mt_estado))
-    {
-        categorias.clear();
-        categoria_atual = int(estado.num("categoria_atual", 1));
-        idioma_mod = estado.txt("idioma");
-        if (idioma_mod.empty()) idioma_mod = "en";
-        if (const Valor *cs = estado.campo("categorias"); cs && cs->t == Valor::Lista)
-            for (const Valor &c : cs->a)
+    Leitor l{ dados.data(), dados.data() + dados.size() };
+    Camera c;
+    if (!l.eh('{')) return false;
+    l.objeto([&](std::string_view k) {
+        for (int i = 0; i < 7; ++i) if (k == NOMES_CAMERA[i]) { c.v[i] = l.num(c.v[i]); return; }
+        if (k != "cm") return l.pular();
+        const double cm = l.num();
+        c.cm = cm > 0 && cm < 9e15 ? static_cast<unsigned long long>(cm) : 0;
+    });
+    // o jogo pode informar NaN (o Lua grava "-nan(ind)"): fica a camera anterior
+    for (double v : c.v) if (!std::isfinite(v)) return false;
+    if (!l.ok) return false;
+    c.valida = true;
+    saida = c;
+    return true;
+}
+
+void ler_itens(Leitor &l, std::vector<Item> &v, bool coletado)
+{
+    size_t n = 0;
+    l.lista([&] {
+        if (n == v.size()) v.emplace_back();
+        Item &it = v[n];
+        it.nome.clear(); it.x = it.y = it.z = 0; it.oculto = false; it.coletado = coletado;
+        l.objeto([&](std::string_view k) {
+            switch (k.size() == 1 ? k[0] : 0)
             {
-                // sem "dist" no estado (mod antigo): 500 m, nunca "sem limite" (pesa no Limbo)
-                Categoria cat{ int(c.num("i")), c.txt("nome"), c.txt("conteudo"), 0, c.num("dist", 500), {} };
-                if (const Valor *its = c.campo("itens"); its && its->t == Valor::Lista)
-                    for (const Valor &it : its->a)
-                        cat.itens.push_back({ it.txt("n"), it.num("x"), it.num("y"), it.num("z"), it.boo("h") });
-                if (const Valor *its = c.campo("coletados"); its && its->t == Valor::Lista)
-                    for (const Valor &it : its->a)
-                        cat.coletados.push_back({ it.txt("n"), it.num("x"), it.num("y"), it.num("z"), it.boo("h"), true });
-                cat.total = int(c.num("total", double(cat.itens.size())));
-                cat.nome_en = c.txt("nome_en");
-                cat.nome_pt = c.txt("nome_pt");
-                cat.nome_zh = c.txt("nome_zh");
-                categorias.push_back(std::move(cat));
+            case 'n': l.txt(it.nome); break;
+            case 'x': it.x = l.num(); break;
+            case 'y': it.y = l.num(); break;
+            case 'z': it.z = l.num(); break;
+            case 'h': it.oculto = l.boo(); break;
+            default: l.pular(); break;
             }
+        });
+        // posicao NaN/infinita baguncaria a ordem por distancia: ignora o item
+        if (std::isfinite(it.x) && std::isfinite(it.y) && std::isfinite(it.z)) ++n;
+    });
+    v.resize(n);
+}
+
+// so troca os dados em uso se o arquivo inteiro for valido
+bool interpretar_estado(const std::string &dados)
+{
+    static std::vector<Categoria> novas; // reaproveita a memoria da leitura anterior
+    Leitor l{ dados.data(), dados.data() + dados.size() };
+    if (!l.eh('{')) return false;
+    int atual = 1;
+    bool voltar = false, origem = false;
+    std::string idioma;
+    size_t n = 0;
+    l.objeto([&](std::string_view k) {
+        if (k == "categoria_atual") atual = l.inteiro(1);
+        else if (k == "idioma") l.txt(idioma);
+        else if (k == "voltar") voltar = l.boo();
+        else if (k == "origem") origem = l.boo();
+        else if (k != "categorias") l.pular();
+        else l.lista([&] {
+            if (n == novas.size()) novas.emplace_back();
+            Categoria &c = novas[n++];
+            // sem "dist" no estado (mod antigo): 500 m, nunca "sem limite" (pesa no Limbo)
+            c.i = 0; c.total = -1; c.dist = 500;
+            for (std::string *t : { &c.nome, &c.conteudo, &c.nome_en, &c.nome_pt, &c.nome_zh }) t->clear();
+            bool itens = false, coletados = false;
+            l.objeto([&](std::string_view k) {
+                if (k == "i") c.i = l.inteiro();
+                else if (k == "nome") l.txt(c.nome);
+                else if (k == "conteudo") l.txt(c.conteudo);
+                else if (k == "nome_en") l.txt(c.nome_en);
+                else if (k == "nome_pt") l.txt(c.nome_pt);
+                else if (k == "nome_zh") l.txt(c.nome_zh);
+                else if (k == "total") c.total = l.inteiro(-1);
+                else if (k == "dist") { c.dist = l.num(500); if (!std::isfinite(c.dist)) c.dist = 500; }
+                else if (k == "itens") { ler_itens(l, c.itens, false); itens = true; }
+                else if (k == "coletados") { ler_itens(l, c.coletados, true); coletados = true; }
+                else l.pular();
+            });
+            if (!itens) c.itens.clear();
+            if (!coletados) c.coletados.clear();
+            if (c.total < 0) c.total = int(c.itens.size());
+        });
+    });
+    if (!l.ok) return false;
+    novas.resize(n);
+    categorias.swap(novas);
+    categoria_atual = atual;
+    idioma_mod = idioma.empty() ? "en" : idioma;
+    pode_voltar = voltar;
+    pode_origem = origem;
+    return true;
+}
+
+void atualizar_dados(bool ver_camera = true, bool ver_estado = true)
+{
+    static std::string dados;
+    FILETIME data;
+    if (ver_camera && ler_arquivo(arq_camera, dados, mt_camera, data) && interpretar_camera(dados, camera))
+    {
+        mt_camera = data;
+        camera_viva.calibrar(camera);
     }
+    if (ver_estado && ler_arquivo(arq_estado, dados, mt_estado, data) && interpretar_estado(dados)) mt_estado = data;
+}
+
+// consultar a data de um arquivo custa uns 35 us: o estado (que muda a cada 500 ms) e, com a camera
+// ao vivo, o camera.json (a cada 50 ms) nao precisam ser consultados em todo quadro
+void atualizar_no_quadro()
+{
+    static ULONGLONG t_camera = 0, t_estado = 0;
+    const ULONGLONG t = GetTickCount64();
+    const bool c = !usando_camera_viva || t - t_camera >= 25, e = t - t_estado >= 50;
+    if (c) t_camera = t;
+    if (e) t_estado = t;
+    atualizar_dados(c, e);
 }
 
 // sinaliza para a janela Python que a camada do ReShade esta ativa (ela pausa a propria camada)
@@ -664,16 +777,16 @@ struct Cam
     double x, y, z, yaw, tanf;
     double f[3], r[3], u[3];
 
-    explicit Cam(const Valor &d)
+    explicit Cam(const Camera &d)
     {
         const double rad = 3.14159265358979 / 180.0;
-        x = d.num("x"); y = d.num("y"); z = d.num("z"); yaw = d.num("yaw");
-        double p = d.num("pitch") * rad, w = yaw * rad, ro = d.num("roll") * rad;
+        x = d.v[0]; y = d.v[1]; z = d.v[2]; yaw = d.v[4];
+        double p = d.v[3] * rad, w = yaw * rad, ro = d.v[5] * rad;
         double sp = sin(p), cp = cos(p), sy = sin(w), cy = cos(w), sr = sin(ro), cr = cos(ro);
         f[0] = cp * cy; f[1] = cp * sy; f[2] = sp;
         r[0] = sr * sp * cy - cr * sy; r[1] = sr * sp * sy + cr * cy; r[2] = -sr * cp;
         u[0] = -(cr * sp * cy + sr * sy); u[1] = cy * sr - cr * sp * sy; u[2] = cr * cp;
-        double fov = std::clamp(d.num("fov", 90), 10.0, 170.0);
+        double fov = std::clamp(d.v[6], 10.0, 170.0);
         tanf = tan(fov * rad / 2);
     }
     void local(double px, double py, double pz, double &lf, double &lr, double &lu) const
@@ -687,7 +800,7 @@ struct Cam
     {
         double lf, lr, lu;
         local(px, py, pz, lf, lr, lu);
-        if (lf <= 1) return false;
+        if (!(lf > 1)) return false;
         double k = (w / 2) / tanf;
         out = ImVec2(float(w / 2 + lr / lf * k), float(h / 2 - lu / lf * k));
         return true;
@@ -736,7 +849,13 @@ struct PincelImGui : icones::Pincel
     void circulo(ImVec2 o, float r, ImU32 c) override { dl->AddCircleFilled(o, r, tom(c), 0); }
 };
 
-struct Alvo { const Item *it; double d; int cat; };
+// "123 m" (igual a snprintf com "%.0f m", umas cinco vezes mais rapido: ha um rotulo por marcador)
+template <size_t N> void texto_metros(char (&t)[N], double d)
+{
+    memcpy(std::to_chars(t, t + N - 3, d, std::chars_format::fixed, 0).ptr, " m", 3);
+}
+
+struct Alvo { const Item *it; double d; int cat; int k = 0; }; // cat: numero no config.lua; k: posicao em categorias
 
 // o mais proximo ainda nao coletado (a lista ja vem por distancia)
 const Alvo *primeiro_que_falta(const std::vector<Alvo> &l)
@@ -760,7 +879,7 @@ void desenhar(reshade::api::effect_runtime *runtime)
     }
     if (!cfg.ativo) return;
 
-    atualizar_dados();
+    atualizar_no_quadro();
     if (!camera_recente()) return; // jogo pausado/menu/mod parado
     enviar_sinal();
 
@@ -770,17 +889,20 @@ void desenhar(reshade::api::effect_runtime *runtime)
     const float fonte = ImGui::GetFontSize() * esc;
     ImDrawList *dl = ImGui::GetBackgroundDrawList(nullptr);
     PincelImGui pincel(dl);
-    Valor agora = camera;
+    Camera agora = camera;
     static const double freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return double(f.QuadPart); }();
     LARGE_INTEGER tique; QueryPerformanceCounter(&tique);
     usando_camera_viva = camera_viva.aplicar(agora, double(tique.QuadPart) / freq, cfg.sincronia / 1000.0);
     Cam cam(agora);
 
-    std::vector<Alvo> lista;
+    static std::vector<Alvo> lista; // estaticas so para nao alocar memoria a cada quadro
+    static std::vector<int> por_cat;
+    lista.clear();
     const Alvo *alvo = nullptr;
     for (const Categoria &c : categorias)
     {
         if (!revelada(c.i)) continue; // categorias escolhidas na aba do add-on
+        const double lim = limite(c);
         for (const std::vector<Item> *itens : { &c.itens, &c.coletados })
         {
             if (itens == &c.coletados && !cfg.mostrar_coletados) continue;
@@ -788,9 +910,8 @@ void desenhar(reshade::api::effect_runtime *runtime)
             {
                 if (cfg.esconder_ocultos && it.oculto) continue;
                 double d = cam.dist(it.x, it.y, it.z);
-                const double lim = limite(c);
                 if (lim > 0 && d > lim) continue; // distancia de exibicao da categoria
-                lista.push_back({ &it, d, c.i });
+                lista.push_back({ &it, d, c.i, int(&c - categorias.data()) });
             }
         }
     }
@@ -805,11 +926,12 @@ void desenhar(reshade::api::effect_runtime *runtime)
     {
         // limite POR CATEGORIA: uma categoria com muitos itens perto (ex.: 432 macas)
         // nao pode esconder as outras categorias marcadas
-        std::map<int, int> por_cat;
-        std::vector<std::pair<const Alvo *, ImVec2>> visiveis;
+        por_cat.assign(categorias.size() * 2, 0);
+        static std::vector<std::pair<const Alvo *, ImVec2>> visiveis;
+        visiveis.clear();
         for (const Alvo &a : lista)
         {
-            int &n = por_cat[a.it->coletado ? -a.cat : a.cat]; // os coletados nao ocupam a vaga dos que faltam
+            int &n = por_cat[a.k * 2 + a.it->coletado]; // os coletados nao ocupam a vaga dos que faltam
             if (n >= cfg.max_marcadores) continue;
             ImVec2 s;
             if (!cam.projetar(a.it->x, a.it->y, a.it->z, W, H, s) || s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) continue;
@@ -838,7 +960,7 @@ void desenhar(reshade::api::effect_runtime *runtime)
                 dl->AddPolyline(pts, 4, PRETO, ImDrawFlags_Closed, 2.f);
             }
             if (cfg.nomes) snprintf(rotulo, sizeof(rotulo), "%s  %.0f m", a.it->nome.c_str(), a.d);
-            else snprintf(rotulo, sizeof(rotulo), "%.0f m", a.d);
+            else texto_metros(rotulo, a.d);
             ImVec2 tam = ImGui::CalcTextSize(rotulo);
             tam.x *= esc; tam.y *= esc;
             texto_contorno(dl, ImVec2(s.x - tam.x / 2, s.y - t - tam.y - 2), pincel.tom(c), rotulo, fonte);
@@ -860,7 +982,7 @@ void desenhar(reshade::api::effect_runtime *runtime)
             if (lf <= 1 && std::abs(vx) < 1e-3) vx = 1;
             double n = std::max(1e-6, sqrt(vx * vx + vy * vy));
             vx /= n; vy /= n;
-            double rx = W / 2 - margem, ry = H / 2 - margem;
+            double rx = std::max(1.f, W / 2 - margem), ry = std::max(1.f, H / 2 - margem); // janela minuscula: sem dividir por zero
             double k = 1 / sqrt((vx / rx) * (vx / rx) + (vy / ry) * (vy / ry));
             float px = float(W / 2 + vx * k), py = float(H / 2 + vy * k);
             float ang = float(atan2(vy, vx));
@@ -871,7 +993,7 @@ void desenhar(reshade::api::effect_runtime *runtime)
             dl->AddTriangleFilled(pts[0], pts[1], pts[2], c);
             dl->AddTriangleFilled(pts[0], pts[2], pts[3], c);
             dl->AddPolyline(pts, 4, PRETO, ImDrawFlags_Closed, 2.f);
-            snprintf(rotulo, sizeof(rotulo), "%.0f m", alvo->d);
+            texto_metros(rotulo, alvo->d);
             ImVec2 tam = ImGui::CalcTextSize(rotulo);
             texto_contorno(dl, ImVec2(px - float(vx) * 40 * esc - tam.x * esc / 2, py - float(vy) * 40 * esc - tam.y * esc / 2), c, rotulo, fonte * 1.15f);
         }
@@ -890,11 +1012,11 @@ void desenhar(reshade::api::effect_runtime *runtime)
             dl->AddLine(ImVec2(xx, yb - (a % 45 == 0 ? 6 : 3) * esc), ImVec2(xx, yb), cinza, 1.f);
         }
         texto_contorno(dl, ImVec2(W / 2 - 4 * esc, yb - 20 * esc), IM_COL32_WHITE, "v", fonte);
-        std::map<int, int> por_cat; // ate 20 pontos por categoria na bussola
+        por_cat.assign(categorias.size(), 0); // ate 20 pontos por categoria na bussola
         float alvo_x = -1;
         for (const Alvo &a : lista)
         {
-            if (a.it->coletado || por_cat[a.cat]++ >= 20) continue;
+            if (a.it->coletado || por_cat[a.k]++ >= 20) continue;
             double ru = cam.rumo(a.it->x, a.it->y);
             if (std::abs(ru) > 90) continue;
             float xx = float(W / 2 + ru / 90 * larg / 2);
@@ -913,7 +1035,7 @@ void desenhar(reshade::api::effect_runtime *runtime)
             const float xx = alvo_x;
             if (cfg.icones) icones::desenhar(pincel, a.cat, ImVec2(xx, yb + 11 * esc), 9 * esc, cor(std::abs(a.cat)));
             {
-                snprintf(rotulo, sizeof(rotulo), "%.0f m", a.d);
+                texto_metros(rotulo, a.d);
                 ImVec2 tam = ImGui::CalcTextSize(rotulo);
                 texto_contorno(dl, ImVec2(xx - tam.x * esc / 2, yb + (cfg.icones ? 23 : 18) * esc), cor(alvo->cat), rotulo, fonte);
             }
@@ -938,7 +1060,6 @@ const std::string &nome_cat(const Categoria &c)
 // teleporte: o add-on pede, o mod Lua move o jogador (em ate meio segundo)
 // ---------------------------------------------------------------------------
 ULONGLONG comando_enviado = 0; // quando saiu o ultimo comando (0 = nenhum)
-bool pode_voltar = false, pode_origem = false; // informado pelo mod (vale tambem para o F8 e a janela)
 
 // acrescenta uma linha a comandos.txt, que o mod le e apaga
 bool enviar_comando(std::string linha)
@@ -987,7 +1108,7 @@ std::vector<Alvo> itens_proximos(const Cam &cam)
 
 void secao_teleporte()
 {
-    if (!cfg.ativo) atualizar_dados(); // com os marcadores desligados ninguem mais le os arquivos
+    if (!cfg.ativo) atualizar_no_quadro(); // com os marcadores desligados ninguem mais le os arquivos
     if (!camera_recente() || categorias.empty())
     {
         ImGui::TextDisabled("%s", TR("Load a save to see the items.", "Carregue um save para ver os itens."));
@@ -1001,8 +1122,6 @@ void secao_teleporte()
     if (ImGui::Button(TR("Teleport to the nearest###telep", "Teleportar para o mais proximo###telep")) && falta) teleportar(falta->cat, falta->it->nome);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    pode_voltar = estado.boo("voltar");
-    pode_origem = estado.boo("origem");
     ImGui::BeginDisabled(!pode_voltar);
     if (ImGui::Button(TR("Go back###volta", "Voltar###volta"))) enviar_comando("voltar");
     ImGui::EndDisabled();
@@ -1186,6 +1305,8 @@ void configuracoes(reshade::api::effect_runtime *runtime)
                 mudou = true;
             }
         }
+        ImGui::TextWrapped("%s", TR("Performance: long distances or \"No limit\" show many icons at once and can make the game heavier.",
+                                    "Desempenho: distancias longas ou \"Sem limite\" mostram muitos icones ao mesmo tempo e podem pesar no jogo."));
     }
 
     if (ImGui::CollapsingHeader(TR("Nearest items and teleport###teleporte", "Itens proximos e teleporte###teleporte"), ImGuiTreeNodeFlags_DefaultOpen))
@@ -1236,7 +1357,23 @@ void configuracoes(reshade::api::effect_runtime *runtime)
                                                      : TR("Camera: from file (every 50 ms)", "Camera: pelo arquivo (a cada 50 ms)"));
     }
 }
+
+// uma excecao de C++ (ex.: falta de memoria) nao pode sair daqui para o ReShade: fecharia o jogo
+template <void (*F)(reshade::api::effect_runtime *)>
+void protegido(reshade::api::effect_runtime *runtime)
+{
+    static bool avisou = false;
+    try { F(runtime); }
+    catch (...)
+    {
+        if (!avisou) reshade::log::message(reshade::log::level::error, "RevelaZunidores: unexpected error while drawing; frame skipped.");
+        avisou = true;
+    }
+}
 } // namespace
+
+// o ReShade chama antes de descarregar o add-on, fora do DllMain (onde fechar o som poderia travar)
+extern "C" __declspec(dllexport) void AddonUninit(HMODULE, HMODULE) { tocador.fechar(); }
 
 BOOL APIENTRY DllMain(HMODULE modulo, DWORD motivo, LPVOID reservado)
 {
@@ -1255,13 +1392,13 @@ BOOL APIENTRY DllMain(HMODULE modulo, DWORD motivo, LPVOID reservado)
             usar_fonte_chinesa = false;
             reshade::set_config_value(nullptr, "RevelaZunidores", "FonteChinesa", false);
         }
-        reshade::register_event<reshade::addon_event::reshade_overlay>(desenhar);
-        reshade::register_overlay(nullptr, configuracoes);
+        reshade::register_event<reshade::addon_event::reshade_overlay>(protegido<desenhar>);
+        reshade::register_overlay(nullptr, protegido<configuracoes>);
         break;
     case DLL_PROCESS_DETACH:
         if (!reservado) tocador.fechar(); // so ao descarregar o add-on; no fim do processo o Windows cuida disso
-        reshade::unregister_overlay(nullptr, configuracoes);
-        reshade::unregister_event<reshade::addon_event::reshade_overlay>(desenhar);
+        reshade::unregister_overlay(nullptr, protegido<configuracoes>);
+        reshade::unregister_event<reshade::addon_event::reshade_overlay>(protegido<desenhar>);
         reshade::unregister_addon(modulo);
         break;
     }

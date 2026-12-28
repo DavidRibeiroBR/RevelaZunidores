@@ -47,6 +47,18 @@ class Tocador
     HWAVEOUT dev = nullptr;
     Trecho t[4];
     bool falhou = false;
+    // gerar uma nota custa perto de 1 ms no quadro: guarda as ja geradas neste volume (sao 5)
+    struct Nota { double hz; std::vector<short> s; };
+    std::vector<Nota> prontas;
+    double volume_prontas = -1;
+
+    const std::vector<short> &pronta(double hz, double volume)
+    {
+        if (volume != volume_prontas) { prontas.clear(); volume_prontas = volume; }
+        for (const Nota &n : prontas) if (n.hz == hz) return n.s;
+        prontas.push_back({ hz, gerar(hz, volume) });
+        return prontas.back().s;
+    }
 
 public:
     bool tocar(double hz, double volume)
@@ -64,7 +76,7 @@ public:
                 if (!(x.h.dwFlags & WHDR_DONE)) continue; // ainda tocando
                 waveOutUnprepareHeader(dev, &x.h, sizeof(WAVEHDR));
             }
-            x.s = gerar(hz, volume);
+            x.s = pronta(hz, volume);
             x.h = WAVEHDR{};
             x.h.lpData = reinterpret_cast<LPSTR>(x.s.data());
             x.h.dwBufferLength = DWORD(x.s.size() * 2);

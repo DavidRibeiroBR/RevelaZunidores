@@ -64,8 +64,8 @@ Atomic Heart\AtomicHeart\Binaries\Win64
 
 | ZIP | Use it when |
 |---|---|
-| `RevelaZunidores-1.0.3-com-UE4SS.zip` | You don't have UE4SS yet. Includes the official UE4SS 4.0.0. |
-| `RevelaZunidores-1.0.3.zip` | You already have UE4SS 4.0.0 in the game. |
+| `RevelaZunidores-1.0.4-com-UE4SS.zip` | You don't have UE4SS yet. Includes the official UE4SS 4.0.0. |
+| `RevelaZunidores-1.0.4.zip` | You already have UE4SS 4.0.0 in the game. |
 
 The ZIPs follow the game's folder structure and the mod is already enabled. Older UE4SS versions do not work.
 
@@ -130,6 +130,15 @@ Edit `RevelaZunidores/Scripts/config.lua`:
 
 Distance and language can be changed at runtime in the ReShade overlay.
 
+> **⚠️ Performance:** a very long display distance, or **No limit**, can draw many icons at the same time and make the game heavier, especially in Limbo. If that happens, lower the distance and uncheck the categories you don't need.
+
+### If the game crashes
+
+1. Don't reopen the game yet: `UE4SS.log` is overwritten every time it starts.
+2. Copy `UE4SS.log` from `Atomic Heart\AtomicHeart\Binaries\Win64\ue4ss`.
+3. Press Win + R, open `%LOCALAPPDATA%\AtomicHeart\Saved\Crashes` and copy `CrashContext.runtime-xml` and `UE4Minidump.dmp` from the most recent folder.
+4. Send them privately: they can contain your Windows user name and PC details.
+
 ### Chinese (Simplified)
 
 1. Open ReShade (**Home**) > **Add-ons > RevelaZunidores > Language / Idioma** and choose **Chinese (Simplified)**.
@@ -148,6 +157,16 @@ Requires Visual Studio 2022 Build Tools with C++ support.
 - Build: `reshade_addon/compilar.bat`
 
 ## 📋 Changelog
+
+### 1.0.4
+
+- **Crash fix:** the game could crash while loading a new area, even without teleporting. The mod asked for the name of a dialogue that had not loaded yet.
+- **Safer area changes:** the mod no longer keeps references to items of areas the game has unloaded.
+- **Lighter searches:** item searches are spread over time and run more often only near items you are missing. Far items can take up to 3 seconds to appear or disappear.
+- **Lighter ReShade panel:** less work per frame and faster loading of the item list.
+- **Talking corpses:** seven background bodies (Vavilov tunnel and Pavlov) are no longer marked.
+- **Performance tip in the panel:** a note next to the distance buttons about showing too many icons at once.
+- **More robust data reading:** invalid positions are ignored instead of reaching the overlay.
 
 ### 1.0.3
 

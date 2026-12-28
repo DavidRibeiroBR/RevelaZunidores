@@ -72,13 +72,52 @@ local function contem(texto, lista)
     return false
 end
 
+-- REGRAS PARA NAO DERRUBAR O JOGO (o pcall nao segura leitura de memoria invalida):
+--   1. confira valido(o) antes de chamar GetFName, GetClass ou qualquer funcao de um objeto;
+--      propriedade vazia chega como objeto nulo, e o UE4SS nao confere isso
+--   2. nunca guarde um ator para o proximo tick: ao descarregar uma area (trem, elevador) o jogo
+--      libera a memoria dele, e ate o IsValid le essa memoria. O cache guarda so nome e posicao
+local function lerValido(o) return o:IsValid() end
+local function valido(o)
+    if o == nil then return false end
+    local ok, v = pcall(lerValido, o)
+    return ok and v == true
+end
+
+local function lerNomeClasse(ator)
+    local cls = ator:GetClass()
+    return cls:IsValid() and cls:GetFName():ToString() or nil
+end
 local function nomeClasse(ator)
-    local ok, nome = pcall(function() return ator:GetClass():GetFName():ToString() end)
+    local ok, nome = pcall(lerNomeClasse, ator)
     return ok and nome or "?"
 end
 
-local function casaCategoria(c, classe)
-    return not c.reservada and contem(classe, c.palavras) and not contem(classe, cfg.IGNORAR)
+-- igual a nomeClasse, mas para percorrer milhares de atores: le o nome uma vez por classe.
+-- O endereco da classe (so um numero) serve de chave; crie um leitor novo a cada varredura
+local function lerEnderecoClasse(ator) return ator:GetClass():GetAddress() end
+local function leitorDeClasses()
+    local nomes = {}
+    return function(ator)
+        local ok, e = pcall(lerEnderecoClasse, ator)
+        if not ok then return "?" end
+        if not nomes[e] then nomes[e] = nomeClasse(ator) end
+        return nomes[e]
+    end
+end
+
+-- [indice da categoria] = true para cada categoria da classe. Depende so do config.lua
+local categoriasPorClasse = {}
+local function categoriasDaClasse(classe)
+    local cats = categoriasPorClasse[classe]
+    if not cats then
+        cats = {}
+        for i, c in ipairs(cfg.CATEGORIAS) do
+            if not c.reservada and contem(classe, c.palavras) and not contem(classe, cfg.IGNORAR) then cats[i] = true end
+        end
+        categoriasPorClasse[classe] = cats
+    end
+    return cats
 end
 
 local function casaCaminho(c, ator)
@@ -86,6 +125,9 @@ local function casaCaminho(c, ator)
     local ok, nome = pcall(function() return ator:GetFullName() end)
     return ok and contem(nome, { c.caminho })
 end
+
+-- cenario que usa a mesma classe do colecionavel (ignorar_nomes no config.lua)
+local function nomeIgnorado(c, nome) return c.ignorar_nomes ~= nil and contem(nome, c.ignorar_nomes) end
 
 -- item que o jogador ja obteve (inclusive na campanha anterior, no Novo Jogo+)
 local function jaObtido(c, ator, classe)
@@ -101,10 +143,13 @@ local function jogador()
 end
 
 -- angulo relativo a camera: 0 = a frente, positivo = a direita (-180..180)
-local function anguloRelativo(yaw, origem, alvo)
-    local dx, dy = alvo.X - origem.X, alvo.Y - origem.Y
-    local angulo = math.deg(math.atan(dy, dx))
-    return (angulo - yaw + 540) % 360 - 180
+local function anguloRelativo(yaw, dx, dy)
+    return (math.deg(math.atan(dy, dx)) - yaw + 540) % 360 - 180
+end
+
+local function distanciaAte(it, origem)
+    local dx, dy, dz = it.x - origem.X, it.y - origem.Y, it.z - origem.Z
+    return math.sqrt(dx * dx + dy * dy + dz * dz) / 100
 end
 
 local function direcaoTexto(rel)
@@ -125,13 +170,28 @@ end
 
 ---------------------------------------------------------------------------
 -- cache de itens por categoria (usado pela janela de menu)
---   cache[i] = { classes = { [nomeClasse] = true }, itens = { {ator, nome, classe, x, y, z} }, coletados = { igual } }
+--   cache[i] = { classes = { [nomeClasse] = grupo }, itens = { item }, coletados = { item } }
+--   grupo = { proximo = tick da proxima leitura, perto = tem item a pegar por perto,
+--             lista = { item }, porEndereco = { [endereco do ator] = item }, coberto = outra classe ja o inclui }
+--   item  = { nome, classe, x, y, z, oculto, obtido, reler = tick da proxima leitura completa }
+-- O endereco e so um numero, para reconhecer o ator na leitura seguinte: nunca volta a ser um ator.
+--
+-- Cada FindAllOf percorre TODOS os objetos do jogo. Por isso as classes sao lidas em ticks
+-- diferentes, e as que nao tem item a pegar por perto, com menos frequencia.
 ---------------------------------------------------------------------------
+local function emTicks(ms) return math.max(1, math.floor(ms / (MENU.INTERVALO_MS or 500) + 0.5)) end
+local TICKS_PERTO = emTicks(MENU.INTERVALO_ITENS_MS or 1000)
+local TICKS_LONGE = math.max(TICKS_PERTO, emTicks(3000))
+local TICKS_RELER = emTicks(5000) -- item longe: posicao e situacao sao relidas a cada 5 a 10 s
+local PERTO_M = 60
+
+local tick = 0
 local cache = {}
 local contornoAplicado = {} -- nome do ator -> valor de stencil aplicado
+local registroLido = {}     -- registro do coletados.lua -> tick da ultima leitura
+local lerTudo = false       -- le todas as classes no proximo tick (teleporte, pedido do menu)
 local function zerarCache()
-    cache = {}
-    contornoAplicado = {}
+    cache, contornoAplicado, registroLido = {}, {}, {}
     for i = 1, #cfg.CATEGORIAS do cache[i] = { classes = {}, itens = {}, coletados = {} } end
 end
 zerarCache()
@@ -139,40 +199,111 @@ zerarCache()
 -- Varredura pesada: passa por todos os atores para descobrir quais classes
 -- pertencem a cada categoria.
 local function descobrirClasses()
-    local n = 0
+    local n, classeDe = 0, leitorDeClasses()
     for _, a in ipairs(FindAllOf("Actor") or {}) do
         if a:IsValid() then
             n = n + 1
-            local classe = nomeClasse(a)
-            for i, c in ipairs(cfg.CATEGORIAS) do
-                if casaCategoria(c, classe) then cache[i].classes[classe] = true end
+            local classe = classeDe(a)
+            for i in pairs(categoriasDaClasse(classe)) do
+                local classes = cache[i].classes
+                classes[classe] = classes[classe] or { proximo = 0, lista = {}, porEndereco = {} }
             end
         end
     end
     return n
 end
 
--- Varredura leve: so as classes ja conhecidas
-local function atualizarItens(pc, pawn)
-    if cfg.OCULTAR_COLETADOS ~= false then coletados.atualizar(pc, pawn) end
-    for i, c in ipairs(cfg.CATEGORIAS) do
-        local lista, obtidos, vistos = {}, {}, {}
-        for classe in pairs(cache[i].classes) do
-            for _, a in ipairs(FindAllOf(classe) or {}) do
-                if a:IsValid() and casaCaminho(c, a) then
-                    local okN, nome = pcall(function() return a:GetFName():ToString() end)
-                    local okP, p = pcall(function() return a:K2_GetActorLocation() end)
-                    if okN and okP and p and not vistos[nome] then
-                        vistos[nome] = true
-                        local cls = nomeClasse(a)
-                        -- os ja obtidos vao separados: o painel do ReShade pode mostrar em outra cor
-                        table.insert(jaObtido(c, a, cls) and obtidos or lista,
-                            { ator = a, nome = nome, classe = cls, x = p.X, y = p.Y, z = p.Z })
-                    end
-                end
+-- rele um registro de itens obtidos: a cada tick no maximo, ou a cada TICKS_LONGE se nao ha pressa
+local function atualizarRegistro(registro, pressa, pc, pawn)
+    if not registro or cfg.OCULTAR_COLETADOS == false then return end
+    if tick - (registroLido[registro] or -TICKS_LONGE) < (pressa and 1 or TICKS_LONGE) then return end
+    registroLido[registro] = tick
+    if not coletados.atualizar(pc, pawn, registro) then return end
+    for i, c in ipairs(cfg.CATEGORIAS) do -- o registro mudou: confere de novo todos os itens dele
+        if c.registro == registro then
+            for _, g in pairs(cache[i].classes) do g.porEndereco = {} end
+        end
+    end
+end
+
+local function lerNome(ator) return ator:GetFName():ToString() end
+local function lerPosicao(ator)
+    local p = ator:K2_GetActorLocation()
+    return { X = p.X, Y = p.Y, Z = p.Z }
+end
+local function lerOculto(ator) return ator.bHidden end
+local function lerItem(c, a, antigo)
+    if not casaCaminho(c, a) then return { fora = true } end
+    local okN, nome = pcall(lerNome, a)
+    local okP, p = pcall(lerPosicao, a)
+    if not (okN and okP) then return nil end
+    if nomeIgnorado(c, nome) then return { fora = true } end
+    local classe = antigo and antigo.nome == nome and antigo.classe or nomeClasse(a)
+    local okH, oculto = pcall(lerOculto, a)
+    return { nome = nome, classe = classe, x = p.X, y = p.Y, z = p.Z,
+        oculto = okH and oculto == true, obtido = jaObtido(c, a, classe) }
+end
+
+-- le os atores de uma classe. Os que estao longe e ja sao conhecidos so passam pelo IsValid
+local function lerGrupo(c, classe, classes, origem, atores)
+    local g = classes[classe]
+    local antigos = g.porEndereco
+    g.lista, g.porEndereco, g.perto = {}, {}, false
+    for k, a in ipairs(FindAllOf(classe) or {}) do
+        if a:IsValid() then
+            local e = a:GetAddress()
+            local it = antigos[e]
+            if not it or tick >= it.reler or (not it.fora and distanciaAte(it, origem) <= PERTO_M) then
+                it = lerItem(c, a, it)
+                if it then it.reler = tick + TICKS_RELER + k % TICKS_RELER end
+            end
+            g.porEndereco[e] = it
+            if it and not it.fora then
+                g.lista[#g.lista + 1] = it
+                if not it.obtido and distanciaAte(it, origem) <= PERTO_M then g.perto = true end
+                if atores and not atores[it.nome] then atores[it.nome] = a end
+                -- FindAllOf inclui as classes derivadas: elas nao precisam de busca propria
+                if it.classe ~= classe and classes[it.classe] then classes[it.classe].coberto = true end
             end
         end
-        cache[i].itens, cache[i].coletados = lista, obtidos
+    end
+end
+
+-- os ja obtidos vao separados: o painel do ReShade pode mostrar em outra cor
+local function juntarGrupos(k)
+    local nomes = {}
+    k.itens, k.coletados = {}, {}
+    for _, g in pairs(k.classes) do
+        for _, it in ipairs(g.coberto and {} or g.lista) do
+            if not nomes[it.nome] then
+                nomes[it.nome] = true
+                local lista = it.obtido and k.coletados or k.itens
+                lista[#lista + 1] = it
+            end
+        end
+    end
+end
+
+-- Varredura leve: so as classes ja conhecidas que estao na vez. Se "atores" vier, recebe os atores
+-- lidos, por categoria e nome; eles so valem ate o fim deste tick (ver as regras em valido)
+local function atualizarItens(pc, pawn, origem, atores)
+    local tudo, n = lerTudo, 0
+    lerTudo = false
+    for i, c in ipairs(cfg.CATEGORIAS) do
+        local classes, mudou = cache[i].classes, false
+        if atores then atores[i] = {} end
+        for classe, g in pairs(classes) do
+            if not g.coberto and (tudo or tick >= g.proximo) then
+                atualizarRegistro(c.registro, tudo or g.perto, pc, pawn)
+                lerGrupo(c, classe, classes, origem, atores and atores[i])
+                n, mudou = n + 1, true
+                local espera = g.perto and TICKS_PERTO or TICKS_LONGE
+                -- classes lidas juntas (novas ou lerTudo) se espalham pelos ticks seguintes
+                local junto = tudo or g.proximo == 0
+                g.proximo = tick + espera - (junto and n % espera or 0)
+            end
+        end
+        if mudou then juntarGrupos(cache[i]) end
     end
 end
 
@@ -189,18 +320,20 @@ local function buscarZunidores()
     local yaw = pc:GetControlRotation().Yaw
     local c = categoria()
     local achados = {}
-    if cfg.OCULTAR_COLETADOS ~= false then coletados.atualizar(pc, pawn) end
+    if cfg.OCULTAR_COLETADOS ~= false and c.registro then coletados.atualizar(pc, pawn, c.registro) end
+    local classeDe = leitorDeClasses()
     for _, a in ipairs(FindAllOf("Actor") or {}) do
         if a:IsValid() then
-            local classe = nomeClasse(a)
-            if casaCategoria(c, classe) and casaCaminho(c, a) and not jaObtido(c, a, classe) then
+            local classe = classeDe(a)
+            if categoriasDaClasse(classe)[categoriaAtual] and casaCaminho(c, a)
+                and not nomeIgnorado(c, a:GetFName():ToString()) and not jaObtido(c, a, classe) then
                 local p = a:K2_GetActorLocation()
                 local dx, dy, dz = p.X - origem.X, p.Y - origem.Y, p.Z - origem.Z
                 table.insert(achados, {
                     ator = a, classe = classe, nome = a:GetFName():ToString(),
                     x = p.X, y = p.Y, z = p.Z,
                     dist = math.sqrt(dx * dx + dy * dy + dz * dz) / 100, -- metros
-                    dir = direcaoTexto(anguloRelativo(yaw, origem, p)),
+                    dir = direcaoTexto(anguloRelativo(yaw, dx, dy)),
                     dz = dz / 100,
                 })
             end
@@ -212,10 +345,10 @@ end
 
 -- F6: inventario de classes do mapa
 local function listarClasses()
-    local contagem = {}
+    local contagem, classeDe = {}, leitorDeClasses()
     for _, a in ipairs(FindAllOf("Actor") or {}) do
         if a:IsValid() then
-            local c = nomeClasse(a)
+            local c = classeDe(a)
             contagem[c] = (contagem[c] or 0) + 1
         end
     end
@@ -285,11 +418,19 @@ local function noChao(pawn)
     return modo == 1 or modo == 2 -- Walking, NavWalking
 end
 
+local function pararMovimento(pawn)
+    pcall(function()
+        local cmc = pawn.CharacterMovement
+        if valido(cmc) then cmc:StopMovementImmediately() end
+    end)
+end
+
 local function mover(pawn, p)
-    pcall(function() pawn.CharacterMovement:StopMovementImmediately() end) -- sem velocidade de queda acumulada
+    pararMovimento(pawn) -- sem velocidade de queda acumulada
     pawn:K2_SetActorLocation({ X = p.X, Y = p.Y, Z = p.Z }, false, {}, true)
     tp.segura = noChao(pawn) ~= nil and { X = p.X, Y = p.Y, Z = p.Z, ticks = SEGURAR_TICKS, firme = 0 } or nil
     tp.quando = os.time()
+    lerTudo = true
 end
 
 local function teleportarPara(pawn, x, y, z, rotulo)
@@ -313,7 +454,7 @@ local function segurarNoDestino(pawn)
     if s.ticks <= 0 or s.firme >= 2 or chao == nil then tp.segura = nil; return end
     local p = pawn:K2_GetActorLocation()
     if chao == false and p.Z < s.Z - 250 then
-        pcall(function() pawn.CharacterMovement:StopMovementImmediately() end)
+        pararMovimento(pawn)
         pawn:K2_SetActorLocation({ X = s.X, Y = s.Y, Z = s.Z }, false, {}, true)
     end
 end
@@ -360,11 +501,6 @@ end
 local function dentroDoLimite(i, d)
     local lim = distanciaDe(i)
     return lim <= 0 or (d ~= nil and d >= 0 and d <= lim)
-end
-
-local function distanciaAte(it, origem)
-    local dx, dy, dz = it.x - origem.X, it.y - origem.Y, it.z - origem.Z
-    return math.sqrt(dx * dx + dy * dy + dz * dz) / 100
 end
 
 local function listaCategoriasReveladas()
@@ -416,14 +552,16 @@ local function aplicarContorno(ator, valor, pc)
     end
 end
 
--- contorno nas categorias reveladas (independente da categoria do medidor/F5)
-local function atualizarContornos(pc, origem)
+-- contorno nas categorias reveladas (independente da categoria do medidor/F5).
+-- atores = os que atualizarItens leu neste mesmo tick (os outros ficam para a vez deles)
+local function atualizarContornos(pc, origem, atores)
     for i = 1, #cache do
         for _, it in ipairs(cache[i].itens) do
             local perto = origem ~= nil and dentroDoLimite(i, distanciaAte(it, origem))
             local desejado = (ind.contorno and ind.categorias[i] and perto) and ind.contornoValor or nil
-            if contornoAplicado[it.nome] ~= desejado and it.ator:IsValid() then
-                aplicarContorno(it.ator, desejado, pc)
+            local ator = atores[i] and atores[i][it.nome]
+            if contornoAplicado[it.nome] ~= desejado and valido(ator) then
+                aplicarContorno(ator, desejado, pc)
                 contornoAplicado[it.nome] = desejado
             end
         end
@@ -436,10 +574,8 @@ local function vibrar(pc, origem)
     for i = 1, #cache do
         if ind.categorias[i] then
             for _, it in ipairs(cache[i].itens) do
-                if it.ator:IsValid() then
-                    local d = distanciaAte(it, origem)
-                    if dentroDoLimite(i, d) and (not melhor or d < melhor) then melhor = d end
-                end
+                local d = distanciaAte(it, origem)
+                if dentroDoLimite(i, d) and (not melhor or d < melhor) then melhor = d end
             end
         end
     end
@@ -455,6 +591,10 @@ local function vibrar(pc, origem)
     end
 end
 
+-- camera parada: depois de alguns arquivos iguais (o add-on do ReShade os usa para conferir a
+-- memoria da camera), basta um a cada ~250 ms para os leitores saberem que o mod esta vivo (limite: 2 s)
+local CAMERA_IGUAIS = math.max(1, math.floor(250 / (MENU.CAMERA_MS or 50)))
+local ultimaCamera, camerasIguais = nil, 0
 local seqCamera = 0
 local function gravarCamera()
     local pc = UEHelpers.GetPlayerController()
@@ -464,16 +604,20 @@ local function gravarCamera()
     local l = cm:GetCameraLocation()
     local r = cm:GetCameraRotation()
     local fov = cm:GetFOVAngle()
-    seqCamera = seqCamera + 1
     -- endereco do gerenciador de camera: com ele o add-on do ReShade le a camera direto da
     -- memoria a cada quadro, e os marcadores nao atrasam quando a visao gira
     local okE, ender = pcall(function() return cm:GetAddress() end)
     if not okE or math.type(ender) ~= "integer" then ender = 0 end
+    local texto = string.format('"x":%.1f,"y":%.1f,"z":%.1f,"pitch":%.3f,"yaw":%.3f,"roll":%.3f,"fov":%.3f,"cm":%d}',
+        l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, fov, ender)
+    camerasIguais = texto == ultimaCamera and camerasIguais + 1 or 0
+    ultimaCamera = texto
+    if camerasIguais > CAMERA_IGUAIS and camerasIguais % CAMERA_IGUAIS ~= 0 then return end
     local tmp = ARQ_CAMERA .. ".tmp"
     local f = io.open(tmp, "w")
     if not f then return end
-    f:write(string.format('{"seq":%d,"t":%d,"x":%.1f,"y":%.1f,"z":%.1f,"pitch":%.3f,"yaw":%.3f,"roll":%.3f,"fov":%.3f,"cm":%d}',
-        seqCamera, os.time(), l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, fov, ender))
+    seqCamera = seqCamera + 1
+    f:write(string.format('{"seq":%d,"t":%d,', seqCamera, os.time()), texto)
     f:close()
     os.remove(ARQ_CAMERA)
     os.rename(tmp, ARQ_CAMERA)
@@ -526,75 +670,79 @@ local function js(s)
     return '"' .. (tostring(s):gsub('[\0-\31\127"\\]', function(ch) return string.format("\\u%04x", ch:byte()) end)) .. '"'
 end
 local function jn(v) return string.format("%.1f", v) end
-local function lerOculto(ator) return ator.bHidden end
 
--- itens ainda vivos de uma lista e o JSON dos mais proximos
-local function itensJson(lista, origem, yaw, limite)
-    local vivos = {}
+-- os "limite" itens mais proximos, em ordem. O Limbo tem milhares de macas e ordenar todas a cada
+-- 0,5 s pesa: conta quantas ha em cada metro, acha a distancia de corte e ordena so as de dentro
+local CORTE_MAX = 5000
+local function maisProximos(lista, limite)
+    local porMetro, corte, soma = {}, -1, 0
     for _, it in ipairs(lista) do
-        if it.ator:IsValid() then
-            table.insert(vivos, it)
-            it.d = -1
-            if origem then
-                local dx, dy, dz = it.x - origem.X, it.y - origem.Y, it.z - origem.Z
-                it.d = math.sqrt(dx * dx + dy * dy + dz * dz) / 100
-            end
-        end
+        local metro = it.d < CORTE_MAX and math.floor(it.d) or CORTE_MAX
+        porMetro[metro] = (porMetro[metro] or 0) + 1
     end
-    -- so os N mais proximos vao para o arquivo (Limbo tem milhares de macas)
-    local ordem = vivos
-    if #vivos > limite and origem then
-        ordem = {}
-        for k, it in ipairs(vivos) do ordem[k] = it end
-        table.sort(ordem, function(a, b) return a.d < b.d end)
+    while soma < limite and corte < CORTE_MAX do
+        corte = corte + 1
+        soma = soma + (porMetro[corte] or 0)
     end
+    local perto = {}
+    for _, it in ipairs(lista) do
+        if corte == CORTE_MAX or it.d < corte + 1 then perto[#perto + 1] = it end
+    end
+    table.sort(perto, function(a, b) return a.d < b.d end)
+    return perto
+end
+
+-- JSON dos itens mais proximos de uma lista
+local function itensJson(lista, origem, yaw, limite)
+    for _, it in ipairs(lista) do it.d = origem and distanciaAte(it, origem) or -1 end
+    local ordem = #lista > limite and origem and maisProximos(lista, limite) or lista
     local itens = {}
     for k = 1, math.min(#ordem, limite) do
         local it = ordem[k]
-        local okH, oculto = pcall(lerOculto, it.ator)
         local ang, dz = 0, 0
         if origem then
-            ang = anguloRelativo(yaw, origem, { X = it.x, Y = it.y })
+            ang = anguloRelativo(yaw, it.x - origem.X, it.y - origem.Y)
             dz = (it.z - origem.Z) / 100
         end
-        itens[k] = string.format('{"n":%s,"c":%s,"d":%s,"ang":%s,"dz":%s,"x":%s,"y":%s,"z":%s,"h":%s}',
-            js(it.nome), js(it.classe), jn(it.d), jn(ang), jn(dz), jn(it.x), jn(it.y), jn(it.z),
-            (okH and oculto) and "true" or "false")
+        if not it.jsonFim then -- a parte que nao depende do jogador fica pronta
+            it.jsonIni = '{"n":' .. js(it.nome) .. ',"c":' .. js(it.classe)
+            it.jsonFim = string.format(',"x":%.1f,"y":%.1f,"z":%.1f,"h":%s}', it.x, it.y, it.z, it.oculto and "true" or "false")
+        end
+        itens[k] = it.jsonIni .. string.format(',"d":%.1f,"ang":%.1f,"dz":%.1f', it.d, ang, dz) .. it.jsonFim
     end
-    return vivos, table.concat(itens, ",")
+    return table.concat(itens, ",")
 end
 
-local function gravarEstado(pc, pawn)
+local ultimoEstado, quandoEstado = nil, 0
+local function gravarEstado(pc, origem)
     local partes = {}
-    local origem, yaw
-    if pawn then
-        origem = pawn:K2_GetActorLocation()
-        yaw = pc:GetControlRotation().Yaw
-    end
+    local yaw = origem and pc:GetControlRotation().Yaw
     local limite = MENU.MAX_ITENS_POR_CATEGORIA or 300
     for i, c in ipairs(cfg.CATEGORIAS) do
         if c.reservada then goto proxima end
-        local vivos, itens = itensJson(cache[i].itens, origem, yaw, limite)
-        cache[i].itens = vivos -- itens destruidos (coletados) saem da lista
-        local obtidos, itensObtidos = itensJson(cache[i].coletados, origem, yaw, limite)
-        cache[i].coletados = obtidos
+        local itens = itensJson(cache[i].itens, origem, yaw, limite)
+        local itensObtidos = itensJson(cache[i].coletados, origem, yaw, limite)
         table.insert(partes, string.format('{"i":%d,"nome":%s,"nome_en":%s,"nome_pt":%s,"nome_zh":%s,"conteudo":%s,"referencia":%s,"total":%d,"dist":%s,"dist_cfg":%s,"itens":[%s],"coletados":[%s]}',
-            i, js(nomeCat(c)), js(c.nome_en or c.nome), js(c.nome), js(c.nome_zh or c.nome_en or c.nome), js(c.conteudo), js(refCat(c)), #vivos, jn(distanciaDe(i)),
+            i, js(nomeCat(c)), js(c.nome_en or c.nome), js(c.nome), js(c.nome_zh or c.nome_en or c.nome), js(c.conteudo), js(refCat(c)), #cache[i].itens, jn(distanciaDe(i)),
             c.distancia ~= nil and jn(c.distancia) or "null", itens, itensObtidos))
         ::proxima::
     end
     local indicadores = string.format('{"contorno":%s,"contorno_valor":%d,"vibracao":%s,"vibracao_dist":%s,"categorias":[%s],"dist_padrao":%s}',
         ind.contorno and "true" or "false", ind.contornoValor, ind.vibracao and "true" or "false", jn(ind.vibracaoDist),
         table.concat(listaCategoriasReveladas(), ","), jn(ind.distanciaPadrao))
-    local texto = string.format('{"versao":3,"idioma":"' .. idioma .. '","t":%d,"jogador":%s,"categoria_atual":%d,"voltar":%s,"origem":%s,"indicadores":%s,"categorias":[%s]}',
-        os.time(), pawn and "true" or "false", categoriaAtual, tostring(tp.antes ~= nil), tostring(tp.origem ~= nil), indicadores, table.concat(partes, ","))
+    local texto = string.format('"jogador":%s,"categoria_atual":%d,"voltar":%s,"origem":%s,"indicadores":%s,"categorias":[%s]}',
+        origem and "true" or "false", categoriaAtual, tostring(tp.antes ~= nil), tostring(tp.origem ~= nil), indicadores, table.concat(partes, ","))
+    -- nada mudou: regrava so a cada 2 s, para a janela saber que o mod esta vivo (limite: 5 s)
+    local agora = os.time()
+    if texto == ultimoEstado and agora - quandoEstado < 2 then return end
     local tmp = ARQ_ESTADO .. ".tmp"
     local f = io.open(tmp, "w")
     if not f then return end
-    f:write(texto)
+    f:write('{"versao":3,"idioma":"' .. idioma .. '","t":' .. agora .. ',', texto)
     f:close()
     os.remove(ARQ_ESTADO)
-    os.rename(tmp, ARQ_ESTADO)
+    -- a troca falha se a janela estiver lendo o arquivo: tenta de novo no proximo tick
+    ultimoEstado, quandoEstado = os.rename(tmp, ARQ_ESTADO) and texto or nil, agora
 end
 
 local function lerComandos()
@@ -609,7 +757,7 @@ local function lerComandos()
     return t
 end
 
-local proximaDescoberta, proximaAtualizacao, pedirRecarga = 0, 0, false
+local proximaDescoberta, pedirRecarga = 0, false
 
 -- Descoberta rapida: ao carregar um save ou trocar de mapa, o nivel ainda esta
 -- sendo carregado (a primeira busca chega a ver so ~500 de ~3700 atores).
@@ -646,7 +794,7 @@ local function executarComando(cmd, pc, pawn)
     if nome == "recarregar" then
         pedirRecarga = true
     elseif nome == "atualizar" then
-        proximaDescoberta = 0
+        proximaDescoberta, lerTudo = 0, true
         log(L("Full scan requested by the menu.", "Busca completa pedida pelo menu."))
     elseif nome == "categoria" then
         definirCategoria(tonumber(resto) or categoriaAtual)
@@ -712,6 +860,7 @@ local function executarComando(cmd, pc, pawn)
         else
             return
         end
+        lerTudo = true -- o contorno so muda junto com a releitura dos itens
         log(string.format(L("Indicators: outline=%s (value %d), vibration=%s (%.0f m), revealed categories: %s",
             "Indicadores: contorno=%s (valor %d), vibracao=%s (%.0f m), categorias reveladas: %s"),
             tostring(ind.contorno), ind.contornoValor, tostring(ind.vibracao), ind.vibracaoDist,
@@ -726,30 +875,32 @@ local function tickMenu()
         if not ok then log(L("Error in command '", "Erro no comando '") .. cmd .. "': " .. tostring(err)) end
     end
     if pawn then pcall(segurarNoDestino, pawn) end
+    local origem = pawn and lerPosicao(pawn)
     local agora = os.time() * 1000
-    if pawn and agora >= proximaDescoberta then
-        local n = descobrirClasses()
-        atualizarItens(pc, pawn)
-        local estavaRapida = rapida.ativa
-        proximaDescoberta = agora + intervaloAposDescoberta(agora, n)
-        proximaAtualizacao = agora + MENU.INTERVALO_ITENS_MS
-        if not estavaRapida or not rapida.ativa then
-            local nd, nf, np = coletados.contagem()
-            log(L("Full scan: ", "Busca completa: ") .. n .. L(" actors checked.", " atores verificados.") ..
-                string.format(L(" Already obtained: %d recordings, %d dialogues, %d blueprints.",
-                    " Ja obtidos: %d gravacoes, %d dialogos, %d projetos."), nd, nf, np))
-        end
-    elseif pawn and agora >= proximaAtualizacao then
-        atualizarItens(pc, pawn)
-        proximaAtualizacao = agora + MENU.INTERVALO_ITENS_MS
-    end
     if pawn then
-        local ok1, e1 = pcall(atualizarContornos, pc, pawn:K2_GetActorLocation())
-        if not ok1 then log(L("Outline error: ", "Erro no contorno: ") .. tostring(e1)) end
-        local ok2, e2 = pcall(vibrar, pc, pawn:K2_GetActorLocation())
-        if not ok2 then log(L("Vibration error: ", "Erro na vibracao: ") .. tostring(e2)) end
+        tick = tick + 1
+        if agora >= proximaDescoberta then
+            local n = descobrirClasses()
+            for _, registro in ipairs(coletados.REGISTROS) do atualizarRegistro(registro, true, pc, pawn) end
+            local estavaRapida = rapida.ativa
+            proximaDescoberta = agora + intervaloAposDescoberta(agora, n)
+            if not estavaRapida or not rapida.ativa then
+                local nd, nf, np = coletados.contagem()
+                log(L("Full scan: ", "Busca completa: ") .. n .. L(" actors checked.", " atores verificados.") ..
+                    string.format(L(" Already obtained: %d recordings, %d dialogues, %d blueprints.",
+                        " Ja obtidos: %d gravacoes, %d dialogos, %d projetos."), nd, nf, np))
+            end
+        end
+        local atores = (ind.contorno or next(contornoAplicado) ~= nil) and {} or nil
+        atualizarItens(pc, pawn, origem, atores)
+        if atores then
+            local ok, err = pcall(atualizarContornos, pc, origem, atores)
+            if not ok then log(L("Outline error: ", "Erro no contorno: ") .. tostring(err)) end
+        end
+        local ok, err = pcall(vibrar, pc, origem)
+        if not ok then log(L("Vibration error: ", "Erro na vibracao: ") .. tostring(err)) end
     end
-    gravarEstado(pc, pawn)
+    gravarEstado(pc, origem)
 end
 
 -- Os loops rodam NA THREAD DO JOGO (LoopInGameThreadWithDelay, UE4SS 4.x).

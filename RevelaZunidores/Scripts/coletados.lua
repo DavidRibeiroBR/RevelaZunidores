@@ -68,11 +68,15 @@ local function tentar(fn, ...)
     return nil
 end
 
+local function lerValido(o) return o:IsValid() end
 local function valido(o)
-    return o ~= nil and tentar(function() return o:IsValid() end) == true
+    return o ~= nil and tentar(lerValido, o) == true
 end
 
+-- GetFName/GetClass do UE4SS nao conferem objeto nulo: derrubam o jogo, e o pcall nao segura.
+-- Era o crash ao entrar em areas novas: o corpo ja existe, mas PlayerDialog ainda nao carregou.
 local function nomeDe(o)
+    if not valido(o) then return nil end
     return tentar(function() return o:GetFName():ToString() end)
 end
 
@@ -114,38 +118,46 @@ function M.itemDoProjeto(classe)
     return PROJETOS_MIN[base] or ("item_" .. base)
 end
 
--- rele os registros do jogo (chamado junto com a atualizacao dos itens)
-function M.atualizar(pc, pawn)
-    local novo = { diario = {}, dialogo = {}, projeto = {} }
-    pcall(function()
+-- cada leitor preenche "novo" com o que o registro tem agora
+local LEITORES = {
+    diario = function(novo, pc, pawn)
         local c = componente("BP_AudioDiary_C", pc, pawn)
-        if c then cada(c.KnownDiaries, function(tag) novo.diario[tag.TagName:ToString()] = true end) end
-    end)
-    pcall(function()
+        if c then cada(c.KnownDiaries, function(tag) novo[tag.TagName:ToString()] = true end) end
+    end,
+    dialogo = function(novo)
         local s = FindFirstOf("BP_AchievementSubsystem_C")
         if valido(s) then
-            cada(s.PlayerGameStatistics.DialogAchievementProgress, function(n) novo.dialogo[n:ToString()] = true end)
+            cada(s.PlayerGameStatistics.DialogAchievementProgress, function(n) novo[n:ToString()] = true end)
         end
-    end)
-    pcall(function()
+    end,
+    projeto = function(novo, pc, pawn)
         local c = componente("BP_PlayerInventory_C", pc, pawn)
         if c then
             cada(c.PlayerItemsToCraft, function(item)
                 local n = nomeDe(item)
                 -- melhorias ficam como DA_..._Recipe; armas e consumiveis, sem o sufixo
-                if n then novo.projeto[n:lower():gsub("^da_", ""):gsub("_recipe$", "")] = true end
+                if n then novo[n:lower():gsub("^da_", ""):gsub("_recipe$", "")] = true end
             end)
         end
-    end)
-    registros = novo
+    end,
+}
+M.REGISTROS = { "diario", "dialogo", "projeto" }
+
+local function contar(t) local k = 0; for _ in pairs(t) do k = k + 1 end; return k end
+
+-- rele um registro do jogo; devolve true se a quantidade mudou (os registros so crescem num mesmo save)
+function M.atualizar(pc, pawn, registro)
+    local ler = LEITORES[registro]
+    if not ler then return false end
+    local antes, novo = contar(registros[registro]), {}
+    pcall(ler, novo, pc, pawn)
+    registros[registro] = novo
+    return contar(novo) ~= antes
 end
 
 function M.limpar() registros = { diario = {}, dialogo = {}, projeto = {} } end
 
-function M.contagem()
-    local function n(t) local k = 0; for _ in pairs(t) do k = k + 1 end; return k end
-    return n(registros.diario), n(registros.dialogo), n(registros.projeto)
-end
+function M.contagem() return contar(registros.diario), contar(registros.dialogo), contar(registros.projeto) end
 
 local TESTES = {
     diario = function(ator)

@@ -8,10 +8,22 @@
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <vector>
 
 namespace icones
 {
+using Pts = std::vector<ImVec2>;
+// pontos de uma forma, guardados ou escritos na propria chamada (sem alocar memoria)
+struct Vista
+{
+    const ImVec2 *i, *f;
+    Vista(const Pts &p) : i(p.data()), f(p.data() + p.size()) {}
+    Vista(std::initializer_list<ImVec2> p) : i(p.begin()), f(p.end()) {}
+    const ImVec2 *begin() const { return i; }
+    const ImVec2 *end() const { return f; }
+};
+
 // superficie de desenho: ImDrawList no jogo, arquivo de texto na previa dos testes
 struct Pincel
 {
@@ -19,6 +31,7 @@ struct Pincel
     virtual void poligono(const ImVec2 *p, int n, ImU32 c) = 0; // sentido horario; pode ser concavo
     virtual void linha(const ImVec2 *p, int n, ImU32 c, float esp, bool fechada) = 0;
     virtual void circulo(ImVec2 c0, float r, ImU32 c) = 0;
+    Pts movidos; // rascunho de Icone::mover, reaproveitado de uma forma para outra
 };
 
 inline ImU32 misturar(ImU32 a, ImU32 b, float k)
@@ -50,8 +63,6 @@ inline ImU32 apagar(ImU32 c)
     const float luz = ((c & 0xFF) * .30f + ((c >> 8) & 0xFF) * .59f + ((c >> 16) & 0xFF) * .11f) / 255.f;
     return misturar(IM_COL32(28, 32, 46, 255), IM_COL32(176, 190, 214, 255), luz);
 }
-
-using Pts = std::vector<ImVec2>;
 
 // caminho com curvas de Bezier, convertido em pontos uma unica vez
 struct Caminho
@@ -85,15 +96,15 @@ struct Icone
     bool detalhes() const { return r >= 9; }
     float borda() const { return std::max(1.4f, r * .13f); } // espessura do contorno para fora da forma
     ImVec2 em(float x, float y) const { return { o.x + x * r, o.y + y * r }; }
-    Pts mover(const Pts &p) const { Pts q; q.reserve(p.size()); for (const ImVec2 &v : p) q.push_back(em(v.x, v.y)); return q; }
+    const Pts &mover(Vista p) const { Pts &q = g.movidos; q.clear(); for (const ImVec2 &v : p) q.push_back(em(v.x, v.y)); return q; }
 
-    void cheio(const Pts &p, ImU32 c) const { const Pts q = mover(p); g.poligono(q.data(), int(q.size()), c); }
-    void traco(const Pts &p, ImU32 c, float esp, bool fechada = false) const { const Pts q = mover(p); g.linha(q.data(), int(q.size()), c, std::max(1.f, esp * r), fechada); }
+    void cheio(Vista p, ImU32 c) const { const Pts &q = mover(p); g.poligono(q.data(), int(q.size()), c); }
+    void traco(Vista p, ImU32 c, float esp, bool fechada = false) const { const Pts &q = mover(p); g.linha(q.data(), int(q.size()), c, std::max(1.f, esp * r), fechada); }
     void bola(float x, float y, float raio, ImU32 c) const { g.circulo(em(x, y), raio * r, c); }
     // silhuetas (contorno)
-    void sombra(const Pts &p) const
+    void sombra(Vista p) const
     {
-        const Pts q = mover(p);
+        const Pts &q = mover(p);
         g.linha(q.data(), int(q.size()), tinta, borda() * 2, true);
         // arredonda so os cantos de verdade (nas curvas nao precisa, e sao muitos pontos)
         for (size_t i = 0, n = q.size(); i < n; ++i)
@@ -104,7 +115,7 @@ struct Icone
         }
     }
     void sombra_bola(float x, float y, float raio) const { g.circulo(em(x, y), raio * r + borda(), tinta); }
-    void sombra_traco(const Pts &p, float esp) const { const Pts q = mover(p); g.linha(q.data(), int(q.size()), tinta, std::max(1.f, esp * r) + borda() * 2, false); }
+    void sombra_traco(Vista p, float esp) const { const Pts &q = mover(p); g.linha(q.data(), int(q.size()), tinta, std::max(1.f, esp * r) + borda() * 2, false); }
 };
 
 // 1: relogio de bolso com a estrela na tampa
