@@ -2,6 +2,7 @@
 -- Os %s/%d precisam ficar iguais e na mesma ordem. Os termos do jogo seguem a traducao
 -- oficial do Atomic Heart (zh-CN).
 return {
+    ["That area did not load. Back to the previous position."] = "该区域未能加载，已返回之前的位置。",
     ["Could not write "] = "无法写入 ",
     ["Saved to "] = "已保存到 ",
     ["Player not found (load a save first)."] = "未找到玩家（请先读取存档）。",

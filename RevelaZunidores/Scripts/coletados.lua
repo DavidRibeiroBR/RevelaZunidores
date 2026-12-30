@@ -184,4 +184,14 @@ function M.jaObtido(registro, ator, classe)
     return tentar(teste, ator, classe) == true
 end
 
+-- o mesmo para um item de area nao carregada (posicoes.lua): sem ator, vale so o registro do jogo
+function M.jaObtidoFixo(registro, classe, chave)
+    if registro == "diario" then return chave ~= nil and registros.diario[chave] == true end
+    if registro == "dialogo" then
+        local cod = M.codigoDialogo(chave)
+        return cod ~= nil and registros.dialogo[cod] == true
+    end
+    return registro == "projeto" and TESTES.projeto(nil, classe)
+end
+
 return M

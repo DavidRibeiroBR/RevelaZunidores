@@ -54,8 +54,8 @@ constexpr ImU32 CORES[] = {
     IM_COL32(196, 236, 84, 255),  // 9 reservado (nao usado)
     IM_COL32(104, 196, 112, 255), // 10 cacador: verde
     IM_COL32(90, 205, 255, 255),  // 11 estatuetas: azul-cristal
-    IM_COL32(255, 175, 204, 255) };
-constexpr int N_ICONES = 11;
+    IM_COL32(196, 236, 84, 255) }; // 12 macas da campanha: verde-maca
+constexpr int N_ICONES = 12;
 
 // tom apagado dos itens ja coletados: cinza-azulado, mantendo claro e escuro do desenho
 inline ImU32 apagar(ImU32 c)
@@ -280,7 +280,7 @@ inline void estatueta(const Icone &i)
 inline void desenhar(Pincel &g, int categoria, ImVec2 centro, float raio, ImU32 cor)
 {
     using F = void (*)(const Icone &);
-    static const F LISTA[N_ICONES] = { zunidor, corpo, animal, bau, projeto, alionka, maca, moeda, losango, cacador, estatueta };
+    static const F LISTA[N_ICONES] = { zunidor, corpo, animal, bau, projeto, alionka, maca, moeda, losango, cacador, estatueta, maca };
     const Icone i(g, centro, raio, cor);
     (categoria >= 1 && categoria <= N_ICONES ? LISTA[categoria - 1] : losango)(i);
 }

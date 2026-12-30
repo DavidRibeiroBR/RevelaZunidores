@@ -19,6 +19,9 @@ package.loaded["config"] = nil
 local cfg = require("config")
 package.loaded["coletados"] = nil
 local coletados = require("coletados")
+package.loaded["posicoes"] = nil
+local okPos, POSICOES = pcall(require, "posicoes")
+if not okPos then POSICOES = {} end
 local MENU = cfg.MENU or { ATIVO = false }
 
 local ARQ_ESTADO = PASTA_MOD .. "/estado.json"
@@ -192,7 +195,7 @@ local registroLido = {}     -- registro do coletados.lua -> tick da ultima leitu
 local lerTudo = false       -- le todas as classes no proximo tick (teleporte, pedido do menu)
 local function zerarCache()
     cache, contornoAplicado, registroLido = {}, {}, {}
-    for i = 1, #cfg.CATEGORIAS do cache[i] = { classes = {}, itens = {}, coletados = {} } end
+    for i = 1, #cfg.CATEGORIAS do cache[i] = { classes = {}, itens = {}, coletados = {}, todos = {}, todosColetados = {} } end
 end
 zerarCache()
 
@@ -275,8 +278,10 @@ local function juntarGrupos(k)
     k.itens, k.coletados = {}, {}
     for _, g in pairs(k.classes) do
         for _, it in ipairs(g.coberto and {} or g.lista) do
-            if not nomes[it.nome] then
-                nomes[it.nome] = true
+            -- areas diferentes repetem nomes (ex.: os 17 zunidores da DLC3 usam 8 nomes)
+            local chave = string.format("%s|%.0f|%.0f|%.0f", it.nome, it.x / 100, it.y / 100, it.z / 100)
+            if not nomes[chave] then
+                nomes[chave] = true
                 local lista = it.obtido and k.coletados or k.itens
                 lista[#lista + 1] = it
             end
@@ -304,6 +309,85 @@ local function atualizarItens(pc, pawn, origem, atores)
             end
         end
         if mudou then juntarGrupos(cache[i]) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- itens fixos de areas que o jogo ainda nao carregou (posicoes.lua)
+--   O jogo so cria os atores das areas proximas; sem isto, "sem limite" mostrava so o que estava carregado.
+--   Item com ator carregado: vale o ator. Sem ator: vale a posicao do mapa e o registro do jogo.
+---------------------------------------------------------------------------
+local MESMO_M, AQUI_M = 5, 15      -- mesmo item se estiver a ate 5 m; "aqui" = o jogador esta no local
+local TICKS_AQUI = emTicks(10000)  -- no local ha 10 s e o item nao existe: ja foi pego
+local fixos = { mundo = nil, porCategoria = {} }
+
+local function carregarFixos(pc)
+    if fixos.mundo ~= nil then return end -- uma vez por mapa (a troca de mapa zera)
+    local ok, nome = pcall(function() return pc:GetFullName() end)
+    if not ok or type(nome) ~= "string" then return end
+    local mundo
+    for m in pairs(POSICOES) do
+        if nome:find("/" .. m .. ".", 1, true) then mundo = m end
+    end
+    fixos.mundo, fixos.porCategoria = mundo or false, {}
+    for _, p in ipairs(POSICOES[mundo] or {}) do
+        local i = p[1]
+        local c = cfg.CATEGORIAS[i]
+        if c and not c.reservada and not nomeIgnorado(c, p[2]) then
+            local t = fixos.porCategoria[i] or {}
+            fixos.porCategoria[i] = t
+            t[#t + 1] = { nome = p[2], classe = p[3], x = p[4], y = p[5], z = p[6], chave = p[7], oculto = false, fixo = true, aqui = 0 }
+        end
+    end
+end
+
+local function juntarFixos(pc, origem)
+    carregarFixos(pc)
+    for i, c in ipairs(cfg.CATEGORIAS) do
+        local k, porNome, vezes = cache[i], {}, {}
+        k.todos, k.todosColetados = {}, {}
+        local function incluir(it, obtido)
+            local lista = obtido and k.todosColetados or k.todos
+            lista[#lista + 1] = it
+            vezes[it.nome] = (vezes[it.nome] or 0) + 1
+        end
+        for obtido, lista in pairs({ [false] = k.itens, [true] = k.coletados }) do
+            for _, it in ipairs(lista) do
+                incluir(it, obtido)
+                porNome[it.nome] = porNome[it.nome] or {}
+                table.insert(porNome[it.nome], it)
+            end
+        end
+        for _, f in ipairs(fixos.porCategoria[i] or {}) do
+            local vivo
+            for _, it in ipairs(porNome[f.nome] or {}) do
+                if distanciaAte(it, { X = f.x, Y = f.y, Z = f.z }) <= MESMO_M then vivo = it end
+            end
+            local d = distanciaAte(f, origem)
+            local aqui = d <= AQUI_M
+            -- chegando perto: procura a classe ja, sem esperar a proxima busca completa
+            if d <= 150 and not k.classes[f.classe] then
+                k.classes[f.classe] = { proximo = 0, lista = {}, porEndereco = {} }
+            end
+            if vivo then
+                f.visto, f.sumiu, f.aqui, f.obtidoVisto = true, false, 0, vivo.obtido
+            else
+                f.aqui = aqui and f.aqui + 1 or 0
+                -- estava carregado e sumiu ao lado do jogador, ou nunca apareceu com ele no local
+                if (aqui and f.visto) or f.aqui >= TICKS_AQUI then f.sumiu = true end
+                f.visto = false
+                if not f.sumiu then
+                    incluir(f, cfg.OCULTAR_COLETADOS ~= false and (f.obtidoVisto or coletados.jaObtidoFixo(c.registro, f.classe, f.chave)))
+                end
+            end
+        end
+        -- nome repetido leva a posicao, para o teleporte do painel saber qual e
+        for _, lista in ipairs({ k.todos, k.todosColetados }) do
+            for _, it in ipairs(lista) do
+                local id = vezes[it.nome] > 1 and string.format("%s#%.0f,%.0f,%.0f", it.nome, it.x / 100, it.y / 100, it.z / 100) or it.nome
+                if it.id ~= id then it.id, it.jsonFim = id, nil end
+            end
+        end
     end
 end
 
@@ -433,7 +517,7 @@ local function mover(pawn, p)
     lerTudo = true
 end
 
-local function teleportarPara(pawn, x, y, z, rotulo)
+local function teleportarPara(pawn, x, y, z, rotulo, fixo)
     local ok, p = pcall(function() return pawn:K2_GetActorLocation() end)
     if ok and p then
         tp.antes = { X = p.X, Y = p.Y, Z = p.Z }
@@ -441,6 +525,7 @@ local function teleportarPara(pawn, x, y, z, rotulo)
         if not tp.origem or (assentado and noChao(pawn) == true) then tp.origem = tp.antes end
     end
     mover(pawn, { X = x, Y = y, Z = z + cfg.ALTURA_TELEPORTE })
+    if tp.segura then tp.segura.fixo = fixo end
     log(L("Teleported to ", "Teleportado para ") .. rotulo)
 end
 
@@ -451,6 +536,15 @@ local function segurarNoDestino(pawn)
     s.ticks = s.ticks - 1
     local chao = noChao(pawn)
     s.firme = chao == true and s.firme + 1 or 0
+    -- area que nao carregou a tempo: volta, em vez de deixar o personagem cair no vazio
+    if s.fixo and s.ticks <= 0 and chao == false and tp.antes then
+        local volta = tp.antes
+        tp.antes = nil
+        mover(pawn, volta)
+        if tp.segura then tp.segura.fixo = true end -- a area de origem tambem pode estar recarregando
+        log(L("That area did not load. Back to the previous position.", "Essa area nao carregou. De volta a posicao anterior."))
+        return
+    end
     if s.ticks <= 0 or s.firme >= 2 or chao == nil then tp.segura = nil; return end
     local p = pawn:K2_GetActorLocation()
     if chao == false and p.Z < s.Z - 250 then
@@ -705,7 +799,7 @@ local function itensJson(lista, origem, yaw, limite)
             dz = (it.z - origem.Z) / 100
         end
         if not it.jsonFim then -- a parte que nao depende do jogador fica pronta
-            it.jsonIni = '{"n":' .. js(it.nome) .. ',"c":' .. js(it.classe)
+            it.jsonIni = '{"n":' .. js(it.id or it.nome) .. ',"c":' .. js(it.classe)
             it.jsonFim = string.format(',"x":%.1f,"y":%.1f,"z":%.1f,"h":%s}', it.x, it.y, it.z, it.oculto and "true" or "false")
         end
         itens[k] = it.jsonIni .. string.format(',"d":%.1f,"ang":%.1f,"dz":%.1f', it.d, ang, dz) .. it.jsonFim
@@ -720,10 +814,10 @@ local function gravarEstado(pc, origem)
     local limite = MENU.MAX_ITENS_POR_CATEGORIA or 300
     for i, c in ipairs(cfg.CATEGORIAS) do
         if c.reservada then goto proxima end
-        local itens = itensJson(cache[i].itens, origem, yaw, limite)
-        local itensObtidos = itensJson(cache[i].coletados, origem, yaw, limite)
+        local itens = itensJson(cache[i].todos, origem, yaw, limite)
+        local itensObtidos = itensJson(cache[i].todosColetados, origem, yaw, limite)
         table.insert(partes, string.format('{"i":%d,"nome":%s,"nome_en":%s,"nome_pt":%s,"nome_zh":%s,"conteudo":%s,"referencia":%s,"total":%d,"dist":%s,"dist_cfg":%s,"itens":[%s],"coletados":[%s]}',
-            i, js(nomeCat(c)), js(c.nome_en or c.nome), js(c.nome), js(c.nome_zh or c.nome_en or c.nome), js(c.conteudo), js(refCat(c)), #cache[i].itens, jn(distanciaDe(i)),
+            i, js(nomeCat(c)), js(c.nome_en or c.nome), js(c.nome), js(c.nome_zh or c.nome_en or c.nome), js(c.conteudo), js(refCat(c)), #cache[i].todos, jn(distanciaDe(i)),
             c.distancia ~= nil and jn(c.distancia) or "null", itens, itensObtidos))
         ::proxima::
     end
@@ -802,10 +896,10 @@ local function executarComando(cmd, pc, pawn)
         local n, ator = resto:match("^(%d+)%s+(.+)$")
         n = tonumber(n)
         if not pawn or not n or not cache[n] then return end
-        for _, lista in ipairs({ cache[n].itens, cache[n].coletados }) do
+        for _, lista in ipairs({ cache[n].todos, cache[n].todosColetados }) do
             for _, it in ipairs(lista) do
-                if it.nome == ator then
-                    teleportarPara(pawn, it.x, it.y, it.z, it.nome .. " (" .. it.classe .. ")")
+                if (it.id or it.nome) == ator then
+                    teleportarPara(pawn, it.x, it.y, it.z, it.nome .. " (" .. it.classe .. ")", it.fixo)
                     return
                 end
             end
@@ -874,10 +968,18 @@ local function tickMenu()
         local ok, err = pcall(executarComando, cmd, pc, pawn)
         if not ok then log(L("Error in command '", "Erro no comando '") .. cmd .. "': " .. tostring(err)) end
     end
+    local carregava = tp.segura ~= nil and tp.segura.fixo
     if pawn then pcall(segurarNoDestino, pawn) end
+    -- teleporte para area nao carregada: enquanto o jogo carrega, o mod nao le nenhum ator (os objetos
+    -- podem estar pela metade). Quando o personagem firma no chao, a busca completa recomeca
+    local carregando = tp.segura ~= nil and tp.segura.fixo
+    if carregava and not carregando then
+        proximaDescoberta, lerTudo = 0, true
+        iniciarDescobertaRapida()
+    end
     local origem = pawn and lerPosicao(pawn)
     local agora = os.time() * 1000
-    if pawn then
+    if pawn and not carregando then
         tick = tick + 1
         if agora >= proximaDescoberta then
             local n = descobrirClasses()
@@ -893,6 +995,8 @@ local function tickMenu()
         end
         local atores = (ind.contorno or next(contornoAplicado) ~= nil) and {} or nil
         atualizarItens(pc, pawn, origem, atores)
+        local okF, errF = pcall(juntarFixos, pc, origem)
+        if not okF then log(L("Error: ", "Erro: ") .. tostring(errF)) end
         if atores then
             local ok, err = pcall(atualizarContornos, pc, origem, atores)
             if not ok then log(L("Outline error: ", "Erro no contorno: ") .. tostring(err)) end
@@ -975,6 +1079,7 @@ if MENU.ATIVO then
     pcall(function()
         RegisterLoadMapPostHook(function()
             zerarCache()
+            fixos.mundo, fixos.porCategoria = nil, {}
             coletados.limpar()
             tp.antes, tp.origem, tp.segura, tp.quando = nil, nil, nil, nil -- as posicoes eram de outro mapa
             iniciarDescobertaRapida()

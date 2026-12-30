@@ -10,9 +10,13 @@
 --                          VavilovDeadMan1 a 5, ToiletDeadman e PolymerizedDeadman usam a mesma classe,
 --                          mas sao cenario ("ignorar_nomes"): nunca tem dialogo nem a marca Scan nos saves,
 --                          e sem eles a contagem bate com os guias (Vavilov 9, Pavlov 6)
+--   Animais falantes ..... BP_CorpseCow (vaca, D_0216), BP_CorpsePig (porco, D_0204) e BP_CorpseChicken
+--                          (galinha, D_0215). Nao derivam de BP_CorpseDialog. BP_CorpseCow_2 e cenario:
+--                          nao tem dialogo e a interacao vem desligada no mapa ("ignorar_nomes")
 --   Baus dos Campos ...... BP_LootBox_Crate / CrateSilver / CrateGold nos mapas Indoor/Polygons
 --   Projetos ............. BP_Pickable_<Arma>_Recipe (pasta RecipesTubus)
---   Macas de Limbo ....... BP_Collectable_Limbo_Apple
+--   Macas da campanha .... BP_Collectable_Limbo_Apple_C, 99 no mapa Outdoor/Limbo/Limbo_Origin (o AppleCounter do save
+--                          tambem chega a 99). As da DLC2 tem outras classes: _Surf e _WithCounter (com variacoes)
 -- Nomes CONFIRMADOS nos saves de Trapped in Limbo (25-28.sav, mapa limboWorld_DLC2):
 --   Moedas de ouro ....... BP_Collectable_Limbo_Coin_WithCounter  (/Game/DLC2/.../Collectables/)
 --   Macas de surf ........ BP_Collectable_Limbo_Apple_Surf (+ _Surf_Spawn, ponto de spawn, ignorado)
@@ -65,7 +69,7 @@ return {
           referencia = "Base 46 (Steam: The Necromancer) | DLC3 10 (guias)",
           referencia_en = "Base 46 (Steam: The Necromancer) | DLC3 10 (guides)",
           referencia_zh = "本体 46（Steam：The Necromancer） | DLC3 10（攻略）" },
-        { nome = "Animais falantes / mortos", nome_zh = "会说话的动物 / 动物尸体", nome_en = "Talking / Dead Animals", conteudo = "Base + DLCs", palavras = { "TalkingAnimal", "AnimalDialogue", "DeadAnimal", "Dolphin_Dead" }, registro = "dialogo",
+        { nome = "Animais falantes / mortos", nome_zh = "会说话的动物 / 动物尸体", nome_en = "Talking / Dead Animals", conteudo = "Base + DLCs", palavras = { "CorpseCow", "CorpsePig", "CorpseChicken", "Dolphin_Dead" }, ignorar_nomes = { "BP_CorpseCow_2" }, registro = "dialogo",
           referencia = "Base 3 (Steam: Beast Friend) | DLC3 1, DLC4 1 (guias)",
           referencia_en = "Base 3 (Steam: Beast Friend) | DLC3 1, DLC4 1 (guides)",
           referencia_zh = "本体 3（Steam：Beast Friend） | DLC3 1，DLC4 1（攻略）" },
@@ -83,7 +87,7 @@ return {
           referencia_en = "5 (guides; no achievement counter)",
           referencia_zh = "5（攻略；无成就计数）" },
         -- DLC 2 - Trapped in Limbo
-        { nome = "Macas (Limbo)", nome_zh = "苹果（灵薄域）", nome_en = "Apples (Limbo)",             conteudo = "DLC2",        palavras = { "Collectable_Limbo_Apple" }, distancia = 40,
+        { nome = "Macas (DLC Limbo)", nome_zh = "苹果（灵薄域 DLC）", nome_en = "Apples (Limbo DLC)",             conteudo = "DLC2",        palavras = { "Limbo_Apple_Surf", "Limbo_Apple_WithCounter" }, distancia = 40,
           referencia = "114 (Steam: Apple Pie, 'todas as macas') | 3826 (Steam: Apple Pie 3826, total coletado)",
           referencia_en = "114 (Steam: Apple Pie, 'all apples') | 3826 (Steam: Apple Pie 3826, total collected)",
           referencia_zh = "114（Steam：Apple Pie，全部苹果） | 3826（Steam：Apple Pie 3826，收集总数）" },
@@ -104,6 +108,11 @@ return {
           referencia = "11 (Steam: Crystal Platinum) + golfinho secreto (Steam: Better Late Than Never)",
           referencia_en = "11 (Steam: Crystal Platinum) + secret dolphin (Steam: Better Late Than Never)",
           referencia_zh = "11（Steam：Crystal Platinum） + 隐藏海豚（Steam：Better Late Than Never）" },
+        -- Limbo da campanha (o personagem desmaia). Fica no fim para nao mudar o numero das outras categorias
+        { nome = "Macas (Limbo da campanha)", nome_zh = "苹果（主线灵薄域）", nome_en = "Apples (Campaign Limbo)", conteudo = "Base", palavras = { "Collectable_Limbo_Apple_C" },
+          referencia = "99 (arquivos do jogo)",
+          referencia_en = "99 (game files)",
+          referencia_zh = "99（游戏文件）" },
     },
 
     -- Categoria ativa ao carregar o jogo (indice na lista acima). 1 = Zunidores.

@@ -64,8 +64,8 @@ Atomic Heart\AtomicHeart\Binaries\Win64
 
 | ZIP | Use it when |
 |---|---|
-| `RevelaZunidores-1.0.4-com-UE4SS.zip` | You don't have UE4SS yet. Includes the official UE4SS 4.0.0. |
-| `RevelaZunidores-1.0.4.zip` | You already have UE4SS 4.0.0 in the game. |
+| `RevelaZunidores-1.0.5-com-UE4SS.zip` | You don't have UE4SS yet. Includes the official UE4SS 4.0.0. |
+| `RevelaZunidores-1.0.5.zip` | You already have UE4SS 4.0.0 in the game. |
 
 The ZIPs follow the game's folder structure and the mod is already enabled. Older UE4SS versions do not work.
 
@@ -101,6 +101,14 @@ If the mod does not work correctly, double-check that:
 <sub>Enjoy using RevelaZunidores!</sub>
 
 ---
+
+## 🧠 How It Works
+
+1. **The Lua mod (UE4SS)** looks for the collectibles the game has loaded and reads their positions. For areas not loaded yet, it uses positions taken from the game's own maps.
+2. **It checks what you already obtained** in the game's own records, so those items are hidden or shown in gray.
+3. **The ReShade add-on** draws the icons, the compass and the item list on top of the screen.
+
+The mod does not change your save files or the game's files.
 
 ## 🎮 In-Game Controls
 
@@ -157,6 +165,15 @@ Requires Visual Studio 2022 Build Tools with C++ support.
 - Build: `reshade_addon/compilar.bat`
 
 ## 📋 Changelog
+
+### 1.0.5
+
+- **Items of areas that are not loaded yet:** with a long distance or "No limit", the mod now also shows collectibles of areas the game has not loaded, using positions read from the game's own maps. Before, it could only show what was already loaded.
+- **Talking animals:** the cow, the pig and the chicken of the base game are now found.
+- **Items with repeated names:** items of different areas that share a name are no longer hidden (for example, 17 Chirpers of DLC3 share 8 names).
+- **Limbo apples split in two categories:** the 99 apples of the campaign and the ones of the Trapped in Limbo DLC, each with its own icon color.
+- **Safer teleport to areas that are not loaded:** the mod stops reading the game while the area loads, and brings you back if it does not load in about 12 seconds. Teleporting far away can still crash the game, so save first.
+- **Good to know:** chests, stashes, Alionka cards and figurines you already took may look missing from far away until you get close. Most blueprints, apples and coins still appear only in loaded areas.
 
 ### 1.0.4
 
