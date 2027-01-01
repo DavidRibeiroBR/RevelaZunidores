@@ -1,240 +1,240 @@
- <div align="center">
+<!-- Hero Banner -->
+<div align="center">
+  <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:0b0d10,55:4a1216,100:d9383a&height=175&section=header&text=RevelaZunidores&fontSize=44&fontColor=f8fafc&fontAlignY=36&desc=Collectible%20Finder%20for%20Atomic%20Heart%20(Base%20Game%20%2B%20All%20DLCs)&descAlignY=58&descSize=16&animation=fadeIn" alt="RevelaZunidores Banner"/>
 
-<h1>RevelaZunidores</h1>
+  <p>
+    <a href="https://davidribeirobr.github.io/RevelaZunidores/">
+      <img src="https://img.shields.io/badge/🌐_OPEN_PROJECT_PAGE-Guides_%26_Interactive_Docs_(EN_%2F_PT--BR)-d9383a?style=for-the-badge" alt="Open Project Page" height="40"/>
+    </a>
+  </p>
 
-<p><strong>Collectible Finder for Atomic Heart (Base Game + All DLCs)</strong></p>
+  <p>
+    <a href="https://www.nexusmods.com/atomicheart/mods/277"><img src="https://img.shields.io/badge/Nexus_Mods-Download-da8e35?style=for-the-badge&logo=nexusmods&logoColor=white" alt="Nexus Mods"/></a>
+    <a href="https://github.com/DavidRibeiroBR/RevelaZunidores/releases"><img src="https://img.shields.io/badge/GitHub-Releases_%26_Source-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases"/></a>
+    <img src="https://img.shields.io/badge/UE4SS-v4.0.0-2563eb?style=for-the-badge" alt="UE4SS v4.0.0"/>
+    <img src="https://img.shields.io/badge/ReShade-6.8%2B_Addon-7c3aed?style=for-the-badge" alt="ReShade Add-on"/>
+    <img src="https://img.shields.io/badge/Languages-EN_%7C_PT--BR_%7C_ZH--CN-0f766e?style=for-the-badge" alt="Languages"/>
+  </p>
 
-<p align="center">
-  <a href="https://davidribeirobr.github.io/RevelaZunidores/"><img src="https://img.shields.io/badge/🌐_OPEN_PROJECT_PAGE-Guides_%26_Interactive_Docs_(EN_%2F_PT--BR)-d9383a?style=for-the-badge" alt="Open Project Page" height="42"></a>
-</p>
-
-<p align="center">
-  <a href="https://www.nexusmods.com/atomicheart/mods/277"><img src="https://img.shields.io/badge/Nexus_Mods-Download-da8e35?style=for-the-badge&logo=nexusmods&logoColor=white" alt="Nexus Mods" height="28"></a>
-  <a href="https://github.com/DavidRibeiroBR/RevelaZunidores/releases"><img src="https://img.shields.io/badge/GitHub-Releases_%26_Source-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Tags" height="28"></a>
-</p>
-
+  <p>
+    <a href="#-installation-guide">Installation</a> •
+    <a href="#-how-it-works">How It Works</a> •
+    <a href="#-in-game-controls">Controls</a> •
+    <a href="#%EF%B8%8F-settings">Settings</a> •
+    <a href="#-changelog">Changelog</a> •
+    <a href="#-português-brasil">Português (BR)</a>
+  </p>
 </div>
 
-> **💡 Tip:** Visit the **[Interactive Project Page](https://davidribeirobr.github.io/RevelaZunidores/)** for installation guides, keybinds, changelog, and instant **EN / PT-BR** language switching.
+> [!TIP]
+> Visit the **[Interactive Project Page](https://davidribeirobr.github.io/RevelaZunidores/)** for installation guides, keybinds, changelog, and instant **EN / PT-BR** language switching.
 
-> **📥 To install the mod, download a ZIP from [Releases](https://github.com/DavidRibeiroBR/RevelaZunidores/releases/latest).** The green **Code > Download ZIP** button only gives you the source code, which does not work if extracted into the game.
+> [!IMPORTANT]
+> **To install the mod, download a ZIP from [Releases](https://github.com/DavidRibeiroBR/RevelaZunidores/releases/latest).** The green **Code > Download ZIP** button only gives you the source code, which does not work if extracted into the game.
 
 ---
 
-Collectible finder for **Atomic Heart** (base game + DLCs). It displays the locations of collectibles on the current map, including Chirpers, talking corpses, Testing Ground crates, weapon blueprints, Limbo apples and coins, DLC4 statuettes, and more.
+## ✨ Overview
 
-English is the default language. Portuguese (Brazil) and Simplified Chinese are also available.
+Collectible finder for **Atomic Heart** (base game + all DLCs). Displays live locations of collectibles on the current map — including **Chirpers**, **talking corpses**, **talking animals**, **Testing Ground crates**, **weapon blueprints**, **Limbo apples & coins**, **DLC4 statuettes**, and more.
 
-Each collectible has its own icon and color:
+- **Languages:** English (default), Portuguese (Brazil), and Simplified Chinese.
+- **Features:** Custom per-collectible icons, directional compass, nearest-item list with **teleport**, and optional **proximity sound**.
 
-![Icons: Chirpers, Talking Dead, talking animals, Lootyagin chests, blueprints, Alionka, apples, coins, Hunter's stashes, figurines](docs/icones.png)
+<div align="center">
+  <img src="docs/icones.png" alt="Icons: Chirpers, Talking Dead, talking animals, Lootyagin chests, blueprints, Alionka, apples, coins, Hunter's stashes, figurines"/>
+  <br/>
+  <sub><i>Each collectible type has its own distinct icon and color.</i></sub>
+</div>
 
-## Parts
+---
 
-| Folder / File | Description |
+## 📁 Project Structure
+
+| Folder / File | Purpose |
 |---|---|
-| `RevelaZunidores/` | UE4SS Lua mod (`Scripts/`) |
-| `reshade_addon/` | ReShade add-on (`RevelaZunidores.addon64`) for the in-game overlay, including its C++ source |
+| `RevelaZunidores/` | UE4SS Lua mod (`Scripts/`) — scans loaded & map-level collectibles |
+| `reshade_addon/` | ReShade add-on (`RevelaZunidores.addon64`) + C++ source for the in-game overlay |
 | `ue4ss/MemberVariableLayout.ini` | UE4SS member layout for Atomic Heart's modified UE 4.27 |
-| `ue4ss/UE4SS_Signatures/` | Signature overrides for UE4SS (ConsoleManager, StaticConstructObject) |
-| `ue4ss/UE4SS-settings.ini` | UE4SS configuration for Atomic Heart (`FExecVTableOffsetInLocalPlayer = 0x30`, hot reload and console settings) |
+| `ue4ss/UE4SS_Signatures/` | Signature overrides for UE4SS (`ConsoleManager`, `StaticConstructObject`) |
+| `ue4ss/UE4SS-settings.ini` | UE4SS configuration (`FExecVTableOffsetInLocalPlayer = 0x30`, hot reload & console) |
+| `index.html` | Interactive project & documentation page (GitHub Pages) |
 
-## Requirements
+### Requirements
 
-- [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) v4.0.0
-- [ReShade](https://reshade.me/) with add-on support (the `_Addon` installer; tested with 6.8.0 and 6.9.1) — required for the overlay
-
----
-
-# 📖 Installation Guide — RevelaZunidores
-
-## 🎥 Installation Video
-
-[▶️ Watch the installation tutorial on YouTube](https://youtu.be/NxZAhpDcAh0)
+- **[UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) v4.0.0**
+- **[ReShade](https://reshade.me/) with full add-on support** (the `_Addon` installer; tested with `6.8.0` and `6.9.1`) — required for the overlay
 
 ---
+
+## 📖 Installation Guide
+
+🎥 **[Watch the installation tutorial on YouTube](https://youtu.be/NxZAhpDcAh0)** *(shows the older manual setup; the result is the same)*
 
 ### 1. Mod + UE4SS
 
-Download **one** of the ZIPs from [Releases](https://github.com/DavidRibeiroBR/RevelaZunidores/releases) and extract it into the game's `Win64` folder, replacing files when asked:
+Download **one** of the ZIPs from **[Releases](https://github.com/DavidRibeiroBR/RevelaZunidores/releases)** and extract it into the game's `Win64` folder, replacing files when asked:
 
 ```text
 Atomic Heart\AtomicHeart\Binaries\Win64
 ```
 
-| ZIP | Use it when |
+| Package | When to use it |
 |---|---|
-| `RevelaZunidores-1.0.5-com-UE4SS.zip` | You don't have UE4SS yet. Includes the official UE4SS 4.0.0. |
-| `RevelaZunidores-1.0.5.zip` | You already have UE4SS 4.0.0 in the game. |
+| `RevelaZunidores-1.0.5-com-UE4SS.zip` | You don't have UE4SS yet *(includes official UE4SS 4.0.0)*. |
+| `RevelaZunidores-1.0.5.zip` | You already have UE4SS 4.0.0 installed in the game. |
 
-The ZIPs follow the game's folder structure and the mod is already enabled. Older UE4SS versions do not work.
+The ZIPs follow the game's folder structure and the mod comes pre-enabled. Older UE4SS versions do not work.
 
-**Vortex:** install the [Atomic Heart extension](https://www.nexusmods.com/site/mods/1832) and use the ZIP **with UE4SS** (`com-UE4SS`). Do not use the mod-only ZIP in Vortex: it would install just the scripts, without the on-screen icons. If Vortex reports a conflict with another UE4SS, let RevelaZunidores load after it. ReShade is still installed separately.
+> [!NOTE]
+> **Using Vortex?** Install the [Atomic Heart extension](https://www.nexusmods.com/site/mods/1832) and use **`RevelaZunidores-1.0.5-com-UE4SS.zip`** (never the mod-only ZIP, which omits the overlay). If Vortex reports a conflict with another UE4SS, let RevelaZunidores load after it. ReShade is still installed separately.
 
 ### 2. ReShade (on-screen icons)
 
-Download **ReShade with full add-on support** from [reshade.me](https://reshade.me/) (tested with 6.8.0 and 6.9.1). Run it, select `AtomicHeart-Win64-Shipping.exe`, and click **Next** until it finishes. No extra effects are needed.
+Download **ReShade with full add-on support** from **[reshade.me](https://reshade.me/)** (tested with `6.8.0` and `6.9.1`). Run it, select `AtomicHeart-Win64-Shipping.exe`, and click **Next** until it finishes (no extra effects needed).
 
-> **⚠️ The installer name must end in `_Addon.exe`**, for example `ReShade_Setup_6.9.1_Addon.exe`. The regular ReShade does not load this mod: its panel opens, but RevelaZunidores is missing and the Add-ons tab says *"Some add-ons were not loaded because this build of ReShade has only limited add-on functionality"*. To fix it, run the `_Addon` installer over the same game.
-
-The video shows the older, manual installation; the result is the same.
-
----
+> [!WARNING]
+> **The installer filename must end in `_Addon.exe`** (e.g., `ReShade_Setup_6.9.1_Addon.exe`). Regular ReShade will **not** load this mod — its panel will open, but RevelaZunidores will be missing and the Add-ons tab will say *"Some add-ons were not loaded because this build of ReShade has only limited add-on functionality"*. To fix it, run the `_Addon` installer over the same game.
 
 <details>
-<summary><strong>⚠️ Troubleshooting</strong></summary>
+<summary><strong>⚠️ Troubleshooting Checklist</strong></summary>
 
-<br>
+<br/>
 
-If the mod does not work correctly, double-check that:
-
-- UE4SS was installed in the correct directory.
-- The files were replaced when extracting the ZIP.
+If the mod does not work as expected, verify:
+- UE4SS was extracted into `Atomic Heart\AtomicHeart\Binaries\Win64`.
+- Files were overwritten when extracting the ZIP.
 - The `RevelaZunidores` folder is inside `ue4ss\Mods`.
 - `RevelaZunidores.addon64` is next to `AtomicHeart-Win64-Shipping.exe`.
-- ReShade was installed with the `_Addon.exe` installer. If the ReShade panel opens but RevelaZunidores is not in the Add-ons tab, you have the regular version.
+- ReShade was installed using the **`_Addon.exe`** installer.
 
 </details>
 
 ---
 
-<sub>Enjoy using RevelaZunidores!</sub>
+## 🧠 How It Works
+
+```mermaid
+flowchart LR
+  A["Atomic Heart (UE 4.27)"] -->|"Loaded actors + map data"| B["UE4SS Lua Mod"]
+  B -->|"Filters already-collected items"| C["Shared Overlay State"]
+  C -->|"Frame-synced camera projection"| D["ReShade C++ Add-on"]
+  D --> E["Icons • Compass • Teleport • Proximity Audio"]
+```
+
+1. **The Lua mod (UE4SS)** scans loaded collectibles and reads their coordinates; for unloaded areas, it uses positions extracted from the game's own maps.
+2. **Collection tracking** checks the game's own save records, hiding or graying out items you already obtained (including in New Game+).
+3. **The ReShade add-on** renders the 3D-projected icons, directional compass, item list, and proximity audio on top of the screen without modifying your save files or game binaries.
 
 ---
 
-## 🧠 How It Works
-
-1. **The Lua mod (UE4SS)** looks for the collectibles the game has loaded and reads their positions. For areas not loaded yet, it uses positions taken from the game's own maps.
-2. **It checks what you already obtained** in the game's own records, so those items are hidden or shown in gray.
-3. **The ReShade add-on** draws the icons, the compass and the item list on top of the screen.
-
-The mod does not change your save files or the game's files.
-
 ## 🎮 In-Game Controls
 
-| Key | Action |
+| Shortcut | Action |
 |---|---|
-| F5 | Switch between categories |
-| F6 | Export the map's actor classes to `classes.txt` |
-| F7 | Export the selected category's items to `encontrados.txt` and the console |
-| F8 | Teleport to the next item in the selected category |
-| F9 | Export details of the nearest item to `inspecao.txt` |
-| Ctrl+Shift+I | Show/hide the markers |
-| PrintScreen | Save a screenshot to the Steam library |
-| Ctrl+R | Reload all UE4SS mods |
+| `F5` | Switch between collectible categories |
+| `F6` | Export current map's actor classes to `classes.txt` |
+| `F7` | Export selected category's items to `encontrados.txt` & console |
+| `F8` | Teleport to the next item in the selected category |
+| `F9` | Export details of the nearest item to `inspecao.txt` |
+| `Ctrl+Shift+I` | Show / hide markers |
+| `PrintScreen` | Save screenshot to Steam library |
+| `Ctrl+R` | Reload all UE4SS mods |
 
-To teleport to a specific item, open ReShade (**Home**) > **Add-ons > RevelaZunidores > Nearest items and teleport**.
+> **Specific Teleport:** Open ReShade (`Home`) → **Add-ons → RevelaZunidores → Nearest items and teleport**.  
+> `F5`–`F9` can be customized in `config.lua` (`TECLAS`). Marker toggle and PrintScreen options are in the ReShade add-on panel.
 
-F5–F9 can be changed in `config.lua` (`TECLAS`). The marker shortcut and the PrintScreen option are in ReShade: **Home > Add-ons > RevelaZunidores**.
+---
 
 ## ⚙️ Settings
 
-Edit `RevelaZunidores/Scripts/config.lua`:
+Edit `RevelaZunidores/Scripts/config.lua` (or change distance/language live in the ReShade overlay):
 
-- `IDIOMA = "en"` (default), `"pt-BR"` or `"zh-CN"`.
-- `DISTANCIA_PADRAO_M`: default display distance in meters. Each category can override it using `distancia`. Set to `0` for unlimited distance.
-- `OCULTAR_COLETADOS`: hides what you already obtained, including in New Game+ (default `true`).
-- Categories, class keywords, and reference counts can also be configured.
+- `IDIOMA`: `"en"` (default), `"pt-BR"`, or `"zh-CN"`.
+- `DISTANCIA_PADRAO_M`: default display distance in meters (`0` = unlimited). Categories can override this via `distancia`.
+- `OCULTAR_COLETADOS`: hides already-obtained items, including in New Game+ (default `true`).
 
-Distance and language can be changed at runtime in the ReShade overlay.
+> [!CAUTION]
+> **Performance:** Very long distances or **No limit** can draw many icons at once and lower FPS, especially in Limbo. Lower the distance or uncheck unneeded categories if that happens.
 
-> **⚠️ Performance:** a very long display distance, or **No limit**, can draw many icons at the same time and make the game heavier, especially in Limbo. If that happens, lower the distance and uncheck the categories you don't need.
+<details>
+<summary><strong>🛠️ Advanced: Crash Reporting, Chinese Font & Building from Source</strong></summary>
 
 ### If the game crashes
-
-1. Don't reopen the game yet: `UE4SS.log` is overwritten every time it starts.
+1. Do **not** reopen the game yet (`UE4SS.log` is overwritten on startup).
 2. Copy `UE4SS.log` from `Atomic Heart\AtomicHeart\Binaries\Win64\ue4ss`.
-3. Press Win + R, open `%LOCALAPPDATA%\AtomicHeart\Saved\Crashes` and copy `CrashContext.runtime-xml` and `UE4Minidump.dmp` from the most recent folder.
-4. Send them privately: they can contain your Windows user name and PC details.
+3. Press `Win + R`, open `%LOCALAPPDATA%\AtomicHeart\Saved\Crashes`, and copy `CrashContext.runtime-xml` and `UE4Minidump.dmp` from the latest folder.
+4. Send them privately (they may contain your Windows username and PC details).
 
 ### Chinese (Simplified)
+1. Open ReShade (`Home`) → **Add-ons → RevelaZunidores → Language / Idioma** → **Chinese (Simplified)**.
+2. Click **Use the Windows Chinese font (Microsoft YaHei)** if prompted, then restart the game.
+3. To revert, switch languages and clear **Settings → Overlay & Styling → Global font**, then restart.
 
-1. Open ReShade (**Home**) > **Add-ons > RevelaZunidores > Language / Idioma** and choose **Chinese (Simplified)**.
-2. If the button **Use the Windows Chinese font (Microsoft YaHei)** appears, click it and restart the game.
+### Building the ReShade Add-on
+Requires **Visual Studio 2022 Build Tools** with C++ support:
+```bat
+reshade_addon\compilar.bat
+```
 
-ReShade uses one font for its whole interface, so this changes the entire panel. To go back, choose another language, then clear **Settings > Overlay & Styling > Global font** and restart the game.
+</details>
 
-## Known limitation
+### Known Limitation
+Icons are drawn on top of the screen by ReShade rather than inside the game world. Rapid camera turns may briefly shift distant icons before settling; **Camera sync** in the ReShade panel allows fine-tuning.
 
-Icons are drawn on top of the screen by ReShade, not inside the game world. When you turn the camera quickly, distant icons may shift slightly before settling. **Camera sync** in the ReShade panel allows fine tuning.
-
-## 🔨 Building the ReShade Add-on
-
-Requires Visual Studio 2022 Build Tools with C++ support.
-
-- Build: `reshade_addon/compilar.bat`
+---
 
 ## 📋 Changelog
 
-### 1.0.5
+### `v1.0.5`
+- **Unloaded areas:** With a long distance or *No limit*, collectibles in unloaded areas are now shown using map-level positions.
+- **Talking animals:** Base-game cow, pig, and chicken are now tracked.
+- **Repeated names fixed:** Items in different areas sharing a name (e.g., 17 Chirpers in DLC3) are no longer hidden.
+- **Limbo apples split:** Campaign apples (99) and *Trapped in Limbo* DLC apples now have separate categories and icon colors.
+- **Safer long-range teleport:** Pauses game reads while loading and restores position if loading takes over ~12s *(save first before far teleports)*.
+- **Note:** Some chests, stashes, Alionka cards, and figurines may appear missing from afar until loaded; most blueprints, apples, and coins appear only in loaded areas.
 
-- **Items of areas that are not loaded yet:** with a long distance or "No limit", the mod now also shows collectibles of areas the game has not loaded, using positions read from the game's own maps. Before, it could only show what was already loaded.
-- **Talking animals:** the cow, the pig and the chicken of the base game are now found.
-- **Items with repeated names:** items of different areas that share a name are no longer hidden (for example, 17 Chirpers of DLC3 share 8 names).
-- **Limbo apples split in two categories:** the 99 apples of the campaign and the ones of the Trapped in Limbo DLC, each with its own icon color.
-- **Safer teleport to areas that are not loaded:** the mod stops reading the game while the area loads, and brings you back if it does not load in about 12 seconds. Teleporting far away can still crash the game, so save first.
-- **Good to know:** chests, stashes, Alionka cards and figurines you already took may look missing from far away until you get close. Most blueprints, apples and coins still appear only in loaded areas.
+<details>
+<summary><strong>📜 Older Versions (v1.0.0 – v1.0.4)</strong></summary>
 
-### 1.0.4
+### `v1.0.4`
+- Fixed crash during area transitions when querying unloaded dialogue names.
+- Safer area unloads, staggered item searches, lighter ReShade frame overhead, and invalid-position filtering.
+- Excluded 7 background corpses (Vavilov tunnel & Pavlov) and added performance tip next to distance buttons.
 
-- **Crash fix:** the game could crash while loading a new area, even without teleporting. The mod asked for the name of a dialogue that had not loaded yet.
-- **Safer area changes:** the mod no longer keeps references to items of areas the game has unloaded.
-- **Lighter searches:** item searches are spread over time and run more often only near items you are missing. Far items can take up to 3 seconds to appear or disappear.
-- **Lighter ReShade panel:** less work per frame and faster loading of the item list.
-- **Talking corpses:** seven background bodies (Vavilov tunnel and Pavlov) are no longer marked.
-- **Performance tip in the panel:** a note next to the distance buttons about showing too many icons at once.
-- **More robust data reading:** invalid positions are ignored instead of reaching the overlay.
+### `v1.0.3`
+- Per-collectible custom icons, nearest-item teleport list with *Go back* & *Original position*, and optional proximity sound.
+- Simplified Chinese support, New Game+ completion tracking, camera-synced projection (no flicker), and Steam screenshot support.
+- Removed Python desktop menu (everything is now in the ReShade overlay) and disabled unused UE4SS hooks for stability.
 
-### 1.0.3
+### `v1.0.2`
+- Removed development files from release packages.
 
-- **New icons:** each collectible type has its own icon and color, based on how it looks in the game. The old diamonds are still available in the ReShade panel.
-- **Teleport in the ReShade panel:** a list of the nearest items with distance and direction, a Teleport button for each one, a Go back button and an Original position button, which returns to the last solid ground before the jumps. After a teleport the mod holds you in place for a few seconds while the area loads. **Warning:** far away areas may not be loaded; you can fall into the void or the game can crash, so save first.
-- **Proximity sound:** an optional soft note that speeds up as you approach the nearest missing item. It goes silent within 5 m of the item (adjustable or optional). Volume and range are in the ReShade panel; the sound is off by default.
-- **Simplified Chinese:** ReShade panel and mod messages, using the game's official terms. If the panel shows no Chinese characters, it offers to switch to the Windows Chinese font.
-- **New Game+:** items you already obtained are no longer marked. The mod now checks the game's own records for Chirpers, talking corpses and animals, blueprints, and opened chests.
-- **Desktop window no longer in the ZIPs:** the ReShade panel now has the item list, teleport and proximity sound, so Python is not needed. When updating, you can delete the old `menu` folder.
-- **Pears (Limbo) removed:** the game has no collectible pear. Settings of the other categories are kept.
-- **See what you already collected:** an option in the ReShade panel (off by default) shows those items in gray, so you can find their original spots in New Game+.
-- **Talking corpses:** the neuropolymer corpses of DLC4 are no longer marked as talking corpses.
-- **Markers follow the camera:** the add-on reads the camera every frame, so icons no longer lag behind when you turn. **Camera sync** in the ReShade panel allows fine tuning.
-- **No more flicker:** the overlay no longer disappears for a single frame while the mod updates its data.
-- **Stability:** two UE4SS hooks the mod does not use are now off in the bundled `UE4SS-settings.ini` (`HookProcessInternal`, `HookProcessLocalScriptFunction`); a crash was traced to one of them. If you use Blueprint mods (LogicMods), set both back to `1`.
-- **Screenshots:** PrintScreen saves to the Steam screenshot library instead of the game's `Win64` folder.
-- **Shortcuts:** the marker shortcut (Ctrl+Shift+I) and the F5–F9 keys can be changed or turned off.
-- **Easier installation:** the ZIPs follow the game's folder structure, the mod comes enabled, and there is a ZIP that includes UE4SS.
+### `v1.0.1`
+- Restored Steam overlay (`Shift+Tab`) compatibility, added per-category marker limits, faster 3s scan during level load, and 500 m ReShade fallback.
 
-### 1.0.2
+### `v1.0.0`
+- Initial release.
 
-- Removed development files from the package. No functionality changes.
+</details>
 
-### 1.0.1
-
-- **Steam overlay compatibility:** Shift+Tab works again. The bundled `UE4SS-settings.ini` no longer opens the UE4SS debug window (`GuiConsoleEnabled = 0`), which previously interfered with the Steam overlay.
-- **Category-specific marker limits:** Marker and compass limits can now be configured per category. This prevents categories with many nearby items (such as Limbo apples) from hiding other selected categories.
-- **Faster marker initialization:** Markers appear within seconds of loading a save. The mod repeats the full scan every 3 seconds while the level is loading instead of waiting 60 seconds.
-- **ReShade distance fallback:** The ReShade add-on uses a 500 m distance limit when the mod does not provide a category-specific distance, instead of using unlimited distance.
-
-### 1.0.0
-
-- First release.
+---
 
 ## 📦 Third-Party Files
 
-`reshade_addon/sdk/` contains headers from:
-
-- [ReShade SDK](https://github.com/crosire/reshade) — BSD 3-Clause License
-- [Dear ImGui](https://github.com/ocornut/imgui) — MIT License
-
-These components are distributed under their respective licenses.
+`reshade_addon/sdk/` includes headers from [ReShade SDK](https://github.com/crosire/reshade) (BSD 3-Clause) and [Dear ImGui](https://github.com/ocornut/imgui) (MIT).
 
 ---
 
 ## 🇧🇷 Português (Brasil)
 
-Localizador de colecionáveis para **Atomic Heart** (jogo base + DLCs). Exibe a localização dos colecionáveis do mapa atual, incluindo Chirpers, cadáveres falantes, caixas dos Testing Grounds, projetos de armas, maçãs e moedas do Limbo, estatuetas do DLC4 e muito mais.
+Localizador de colecionáveis para **Atomic Heart** (jogo base + todas as DLCs). Exibe a localização dos colecionáveis do mapa atual, incluindo **Chirpers**, **cadáveres falantes**, **animais falantes**, **caixas dos Testing Grounds**, **projetos de armas**, **maçãs e moedas do Limbo**, **estatuetas da DLC4** e muito mais.
 
-O inglês é o idioma padrão. O português (Brasil) e o chinês simplificado também estão disponíveis.
+- O inglês é o idioma padrão; **português (Brasil)** e **chinês simplificado** também estão disponíveis.
+- Para usar em português, defina `IDIOMA = "pt-BR"` em `RevelaZunidores/Scripts/config.lua` ou troque diretamente pelo overlay do ReShade (`Home` → *Add-ons → RevelaZunidores*).
+- Acesse a **[página interativa do projeto](https://davidribeirobr.github.io/RevelaZunidores/)** para guias completos de instalação, controles e changelog em **PT-BR**.
 
-Para utilizar o mod em português, defina `IDIOMA = "pt-BR"` no arquivo `config.lua`, ou altere o idioma diretamente pelo overlay do ReShade.
-
-Acesse a [página interativa do projeto](https://davidribeirobr.github.io/RevelaZunidores/) para consultar os guias de instalação, controles, changelog e alternar instantaneamente entre EN e PT-BR.
+<!-- Footer Banner -->
+<div align="center">
+  <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:0b0d10,55:4a1216,100:d9383a&height=95&section=footer" alt="RevelaZunidores Footer"/>
+</div>
